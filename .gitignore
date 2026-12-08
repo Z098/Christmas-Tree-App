@@ -1,0 +1,8 @@
+# build output (download the exe from Releases instead)
+*.exe
+*.pdb
+bin/
+obj/
+
+# diagnostic log written next to the exe
+*.log
