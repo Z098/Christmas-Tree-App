@@ -81,29 +81,6 @@ namespace ChristmasTree
             }
         }
 
-        /// <summary>One sleigh-bell "shake": a burst of tiny high, metallic grains.</summary>
-        static void SleighShake(float[] buf, int start, Random rnd, double amp)
-        {
-            int grains = 5 + rnd.Next(4);
-            for (int gI = 0; gI < grains; gI++)
-            {
-                int g0 = start + (int)(Rate * rnd.NextDouble() * 0.07);
-                double decay = 0.03 + rnd.NextDouble() * 0.08;
-                double ga = amp * (0.4 + 0.6 * rnd.NextDouble());
-                var f = new double[5];
-                for (int k = 0; k < f.Length; k++) f[k] = 2600 + rnd.NextDouble() * 5200;
-                int len = (int)(Rate * decay * 5);
-                for (int i = 0; i < len && g0 + i < buf.Length; i++)
-                {
-                    double t = i / (double)Rate;
-                    double env = Math.Min(1, t / 0.0015) * Math.Exp(-t / decay);
-                    double s = 0;
-                    for (int k = 0; k < f.Length; k++) s += Math.Sin(2 * Math.PI * f[k] * t + k);
-                    buf[g0 + i] += (float)(ga * env * s / f.Length);
-                }
-            }
-        }
-
         // ---------- pieces ----------
         public static float[] CarolMedley()
         {
@@ -131,35 +108,127 @@ namespace ChristmasTree
             return Trim(buf, (int)(at * Rate));
         }
 
+        // ---------- sleigh bells ----------
+        /// <summary>Sleigh bells are rendered at full CD rate: their sparkle sits above 8 kHz.</summary>
+        public const int BellRate = 44100;
+
+        /// <summary>One small bell on the strap: a few inharmonic ringing modes.</summary>
+        sealed class Bell { public double[] Freq, Decay, Amp; }
+
+        static Bell[] MakeBells(Random rnd, int count)
+        {
+            var bells = new Bell[count];
+            double[] ratios = { 1.0, 1.52, 2.11, 2.73, 3.36 };
+            for (int i = 0; i < count; i++)
+            {
+                double f0 = 2400 + rnd.NextDouble() * 2600;          // each bell a little different
+                var b = new Bell { Freq = new double[ratios.Length], Decay = new double[ratios.Length], Amp = new double[ratios.Length] };
+                for (int k = 0; k < ratios.Length; k++)
+                {
+                    b.Freq[k] = Math.Min(19000, f0 * (ratios[k] + (rnd.NextDouble() - 0.5) * 0.06));
+                    b.Decay[k] = (0.16 + rnd.NextDouble() * 0.22) / (1 + k * 0.55);   // upper modes die faster
+                    b.Amp[k] = 1.0 / (1 + k * 0.6);
+                }
+                bells[i] = b;
+            }
+            return bells;
+        }
+
+        /// <summary>Strike one bell: damped sine modes, computed with a rotating phasor (no per-sample sin).</summary>
+        static void Strike(float[] buf, int start, Bell b, double amp, Random rnd)
+        {
+            for (int k = 0; k < b.Freq.Length; k++)
+            {
+                double w = 2 * Math.PI * b.Freq[k] / BellRate;
+                double damp = Math.Exp(-1.0 / (b.Decay[k] * BellRate));
+                double cr = Math.Cos(w) * damp, ci = Math.Sin(w) * damp;
+                double phase = rnd.NextDouble() * 2 * Math.PI;
+                double re = Math.Cos(phase), im = Math.Sin(phase);
+                double a = amp * b.Amp[k];
+                int len = (int)(b.Decay[k] * BellRate * 6);
+                for (int i = 0; i < len && start + i < buf.Length; i++)
+                {
+                    if (start + i >= 0) buf[start + i] += (float)(a * im);
+                    double nr = re * cr - im * ci;
+                    im = re * ci + im * cr;
+                    re = nr;
+                }
+            }
+        }
+
+        /// <summary>The metallic "chh" of the pellets and bells knocking together: bright, short noise.</summary>
+        static void Rattle(float[] buf, int start, double amp, Random rnd)
+        {
+            int len = (int)(BellRate * 0.09);
+            double prevIn = 0, hp = 0;
+            for (int i = 0; i < len && start + i < buf.Length; i++)
+            {
+                double t = i / (double)BellRate;
+                double env = Math.Min(1, t / 0.001) * Math.Exp(-t / 0.022);
+                double n = rnd.NextDouble() * 2 - 1;
+                hp = 0.82 * (hp + n - prevIn);   // simple high-pass: keep the hiss, drop the rumble
+                prevIn = n;
+                if (start + i >= 0) buf[start + i] += (float)(amp * env * hp);
+            }
+        }
+
+        /// <summary>One shake of the strap: every bell rattles once to three times within a few tens of milliseconds.</summary>
+        static void Shake(float[] buf, double atSeconds, Bell[] bells, double amp, Random rnd)
+        {
+            int at = (int)(atSeconds * BellRate);
+            foreach (var b in bells)
+            {
+                int hits = 1 + rnd.Next(3);
+                double t = rnd.NextDouble() * 0.025;
+                for (int h = 0; h < hits; h++)
+                {
+                    Strike(buf, at + (int)(t * BellRate), b, amp * (0.25 + 0.75 * rnd.NextDouble()) / (1 + h * 0.8), rnd);
+                    t += 0.008 + rnd.NextDouble() * 0.02;
+                }
+            }
+            Rattle(buf, at, amp * 0.9, rnd);
+        }
+
         public static float[] SleighBells()
         {
             var rnd = new Random(7);
+            var bells = MakeBells(rnd, 12);
             const double length = 40;
-            var buf = new float[(int)(Rate * length)];
-            double at = 1.0;
-            while (at < length - 6)
+            var buf = new float[(int)(BellRate * length)];
+            // the classic "jing-a-ling" pattern in eighth notes (0 = rest)
+            double[] pattern = { 1.0, 0.45, 0.8, 0.45, 1.0, 0.55, 0.85, 0 };
+            double at = 0.8;
+            while (at < length - 7)
             {
-                // a few bars of gentle, slightly uneven shaking, then a quiet pause
-                int shakes = 8 + rnd.Next(9);
-                double beat = 0.24 + rnd.NextDouble() * 0.06;
-                for (int s = 0; s < shakes; s++)
+                double eighth = 0.23 + rnd.NextDouble() * 0.04;
+                int bars = 2 + rnd.Next(3);
+                for (int bar = 0; bar < bars; bar++)
+                    for (int i = 0; i < pattern.Length; i++)
+                    {
+                        if (pattern[i] > 0) Shake(buf, at + (rnd.NextDouble() - 0.5) * 0.012, bells, pattern[i] * 0.5, rnd);
+                        at += eighth;
+                    }
+                if (rnd.NextDouble() < 0.45)
                 {
-                    double accent = s % 2 == 0 ? 0.55 : 0.35;
-                    SleighShake(buf, (int)((at + s * beat + rnd.NextDouble() * 0.015) * Rate), rnd, accent);
+                    // a shimmering roll: quick small shakes that swell and fade
+                    int n = 14;
+                    for (int i = 0; i < n; i++)
+                    {
+                        double swell = Math.Sin(Math.PI * (i + 0.5) / n);
+                        Shake(buf, at + i * 0.075, bells, 0.18 + 0.32 * swell, rnd);
+                    }
+                    at += n * 0.075;
                 }
-                at += shakes * beat;
-                if (rnd.NextDouble() < 0.5)   // sometimes a soft high chime
-                    MusicBoxNote(buf, (int)((at + 0.4) * Rate), Freq(rnd.NextDouble() < 0.5 ? "E6" : "G6"), 0.25);
-                at += 3 + rnd.NextDouble() * 4;
+                at += 3 + rnd.NextDouble() * 3.5;   // quiet pause before the next jingle
             }
-            Reverb(buf);
+            Reverb(buf, BellRate);
             return buf;
         }
 
         /// <summary>A light room reverb from a few feedback delays.</summary>
-        static void Reverb(float[] buf)
+        static void Reverb(float[] buf, int rate = Rate)
         {
-            int[] delays = { (int)(Rate * 0.037), (int)(Rate * 0.053), (int)(Rate * 0.071), (int)(Rate * 0.097) };
+            int[] delays = { (int)(rate * 0.037), (int)(rate * 0.053), (int)(rate * 0.071), (int)(rate * 0.097) };
             var wet = new float[buf.Length];
             foreach (int d in delays)
             {
@@ -180,18 +249,18 @@ namespace ChristmasTree
         }
 
         /// <summary>16-bit mono WAV, normalized and scaled to the volume (0..1), with short fades at the ends.</summary>
-        public static byte[] ToWav(float[] samples, double volume)
+        public static byte[] ToWav(float[] samples, double volume, int rate = Rate)
         {
             float peak = 1e-6f;
             foreach (var s in samples) peak = Math.Max(peak, Math.Abs(s));
             double scale = volume * 0.9 / peak;
-            int fade = Rate / 20;
+            int fade = rate / 20;
             using (var ms = new MemoryStream(44 + samples.Length * 2))
             using (var w = new BinaryWriter(ms))
             {
                 w.Write("RIFF".ToCharArray()); w.Write(36 + samples.Length * 2); w.Write("WAVE".ToCharArray());
                 w.Write("fmt ".ToCharArray()); w.Write(16); w.Write((short)1); w.Write((short)1);
-                w.Write(Rate); w.Write(Rate * 2); w.Write((short)2); w.Write((short)16);
+                w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
                 w.Write("data".ToCharArray()); w.Write(samples.Length * 2);
                 for (int i = 0; i < samples.Length; i++)
                 {

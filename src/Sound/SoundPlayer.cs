@@ -48,7 +48,7 @@ namespace ChristmasTree
                         samples = cache[mode];
                     }
                     if (token.IsCancellationRequested) return;
-                    byte[] wav = Synth.ToWav(samples, Volumes[Math.Max(0, Math.Min(2, volume))]);
+                    byte[] wav = Synth.ToWav(samples, Volumes[Math.Max(0, Math.Min(2, volume))], mode == 2 ? Synth.BellRate : Synth.Rate);
                     if (OperatingSystem.IsWindows()) PlayWindows(wav, gen);
                     else PlayWithProcess(wav, mode, token);
                 }
