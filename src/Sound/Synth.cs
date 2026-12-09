@@ -121,13 +121,13 @@ namespace ChristmasTree
             double[] ratios = { 1.0, 1.52, 2.11, 2.73, 3.36 };
             for (int i = 0; i < count; i++)
             {
-                double f0 = 2400 + rnd.NextDouble() * 2600;          // each bell a little different
+                double f0 = 1900 + rnd.NextDouble() * 1700;          // each bell a little different; kept fairly low for a warm ring
                 var b = new Bell { Freq = new double[ratios.Length], Decay = new double[ratios.Length], Amp = new double[ratios.Length] };
                 for (int k = 0; k < ratios.Length; k++)
                 {
                     b.Freq[k] = Math.Min(19000, f0 * (ratios[k] + (rnd.NextDouble() - 0.5) * 0.06));
-                    b.Decay[k] = (0.16 + rnd.NextDouble() * 0.22) / (1 + k * 0.55);   // upper modes die faster
-                    b.Amp[k] = 1.0 / (1 + k * 0.6);
+                    b.Decay[k] = (0.16 + rnd.NextDouble() * 0.22) / (1 + k * 0.9);    // upper modes die away quickly
+                    b.Amp[k] = 1.0 / (1 + k * 1.3);
                 }
                 bells[i] = b;
             }
@@ -151,10 +151,12 @@ namespace ChristmasTree
                 double re = Math.Cos(phase), im = Math.Sin(phase);
                 double a = amp * b.Amp[k] * Math.Pow(bright, k);
                 int len = (int)(b.Decay[k] * BellRate * 6);
+                int attack = (int)(BellRate * 0.0025);   // a soft start avoids a sharp click
                 for (int i = 0; i < len && start + i < frames; i++)
                 {
                     int f = start + i;
-                    if (f >= 0) { lr[2 * f] += (float)(a * gl * im); lr[2 * f + 1] += (float)(a * gr * im); }
+                    double v = a * im * (i < attack ? i / (double)attack : 1.0);
+                    if (f >= 0) { lr[2 * f] += (float)(gl * v); lr[2 * f + 1] += (float)(gr * v); }
                     double nr = re * cr - im * ci;
                     im = re * ci + im * cr;
                     re = nr;
@@ -226,22 +228,22 @@ namespace ChristmasTree
                 // where the sleigh is (-1..1 across), how near, how bright, and its Doppler shift
                 Func<double, double> pos = t => dir * (2 * t / pass - 1);
                 Func<double, double> near = t => 1 / (1 + Math.Pow(2.4 * pos(t), 2));
-                Func<double, double> bright = t => 0.45 + 0.55 * near(t);
+                Func<double, double> bright = t => 0.4 + 0.45 * near(t);
                 Func<double, double> pitch = t => 1 - 0.005 * Math.Tanh(3 * (2 * t / pass - 1));   // higher approaching, lower leaving
 
                 for (double t = 0; t < pass; )
                 {
                     double n = near(t);
                     double step = n * (0.75 + 0.5 * rnd.NextDouble());
-                    Shake(lr, at + t + gauss() * 0.012, bells, 0.55 * step, rnd, 0.5, 0.3, pos(t), bright(t), pitch(t));
+                    Shake(lr, at + t + gauss() * 0.012, bells, 0.55 * step, rnd, 0.5, 0.12, pos(t), bright(t), pitch(t));
                     if (rnd.NextDouble() > 0.04)   // now and then the light step barely sounds
                     {
                         double t2 = t + beat * (swing + gauss() * 0.03);
-                        Shake(lr, at + t2, bells, 0.3 * n * (0.7 + 0.6 * rnd.NextDouble()), rnd, 0.35, 0.2, pos(t2), bright(t2), pitch(t2));
+                        Shake(lr, at + t2, bells, 0.3 * n * (0.7 + 0.6 * rnd.NextDouble()), rnd, 0.35, 0.08, pos(t2), bright(t2), pitch(t2));
                     }
                     if (rnd.NextDouble() < 0.05)   // the horse tosses its head: a bigger shake and a little roll
                         for (int r = 0; r < 5; r++)
-                            Shake(lr, at + t + 0.1 + r * 0.06, bells, 0.45 * n * (1 - r * 0.15), rnd, 0.6, 0.3, pos(t), bright(t), pitch(t));
+                            Shake(lr, at + t + 0.1 + r * 0.06, bells, 0.45 * n * (1 - r * 0.15), rnd, 0.6, 0.12, pos(t), bright(t), pitch(t));
                     // the pace drifts slowly instead of keeping perfect time
                     beat = Math.Max(baseBeat * 0.9, Math.Min(baseBeat * 1.1, beat * (1 + gauss() * 0.012)));
                     swing = Math.Max(0.56, Math.Min(0.7, swing + gauss() * 0.006));
@@ -255,7 +257,24 @@ namespace ChristmasTree
                 dir = -dir;   // the next sleigh comes from the other side
             }
             ReverbStereo(lr, BellRate);
+            SoftenHighs(lr, BellRate, 6500);
             return lr;
+        }
+
+        /// <summary>A gentle two-pole treble roll-off for interleaved stereo (like hearing it from a few metres away).</summary>
+        static void SoftenHighs(float[] lr, int rate, double cutoff)
+        {
+            double a = Math.Exp(-2 * Math.PI * cutoff / rate);
+            for (int ch = 0; ch < 2; ch++)
+            {
+                double y1 = 0, y2 = 0;
+                for (int i = ch; i < lr.Length; i += 2)
+                {
+                    y1 = (1 - a) * lr[i] + a * y1;
+                    y2 = (1 - a) * y1 + a * y2;
+                    lr[i] = (float)y2;
+                }
+            }
         }
 
         /// <summary>Light reverb for interleaved stereo, with slightly different delays per side for width.</summary>
