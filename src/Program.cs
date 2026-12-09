@@ -64,7 +64,7 @@ namespace ChristmasTree
         {
             string path = args[1];
             string style = args.Length > 2 ? args[2] : "real";
-            int w = args.Length > 3 ? int.Parse(args[3]) : 520, h = w * 72 / 52;
+            int w = args.Length > 3 ? int.Parse(args[3]) : 520, h = (int)(w / 0.77);
             double angle = args.Length > 4 ? double.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture) : 30;
             using (var r = new TreeRenderer
             {
