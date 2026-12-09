@@ -48,6 +48,7 @@ jobs:
             "$EXE" --render-test "preview-$style.png" "$style" 260 30
           done
           "$EXE" --render-test preview-real-large.png real 520 30
+          "$EXE" --render-test huge.png real 1040 30      # timing only (not printed)
           for f in preview-*.png; do
             echo "=====PNG-BEGIN $f"
             base64 -w 0 "$f"; echo

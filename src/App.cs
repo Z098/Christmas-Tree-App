@@ -16,7 +16,7 @@ namespace ChristmasTree
     sealed class App : Application
     {
         static readonly string[] SizeNames = { "Small", "Medium", "Large", "Huge" };
-        static readonly double[,] SizeDims = { { 180, 250 }, { 260, 360 }, { 380, 525 }, { 520, 720 } };
+        static readonly double[,] SizeDims = { { 180, 250 }, { 260, 360 }, { 380, 525 }, { 1040, 1440 } };
         static readonly string[] SpinNames = { "Off", "Slow", "Normal", "Fast" };
         static readonly double[] SpinSpeeds = { 0, 7, 15, 36 };
         static readonly string[] LightNames = { "Multicolor", "Rainbow", "Warm white", "White" };
@@ -83,7 +83,8 @@ namespace ChristmasTree
             tree.SpinSpeed = SpinSpeeds[settings.SpinSpeed];
             tree.Snow = settings.Snow;
             tree.AlwaysOnTop = settings.Topmost;
-            tree.SetTreeSize(SizeDims[settings.Size, 0], SizeDims[settings.Size, 1]);
+            var dims = TreeDims(settings.Size);
+            tree.SetTreeSize(dims.Width, dims.Height);
         }
 
         static int Clamp(int v, int lo, int hi) { return Math.Max(lo, Math.Min(hi, v)); }
@@ -262,7 +263,8 @@ namespace ChristmasTree
             var before = new PixelRect(tree.Position, SizeInPixels(settings.Size));
             settings.Size = Clamp(idx, 0, 3);
             var size = SizeInPixels(settings.Size);
-            tree.SetTreeSize(SizeDims[settings.Size, 0], SizeDims[settings.Size, 1]);
+            var dims = TreeDims(settings.Size);
+            tree.SetTreeSize(dims.Width, dims.Height);
             // grow from the bottom center, but never off the screen
             var r = new PixelRect(before.X + before.Width / 2 - size.Width / 2, before.Bottom - size.Height, size.Width, size.Height);
             tree.Position = KeepOnScreen(r, screen);
@@ -275,10 +277,29 @@ namespace ChristmasTree
             return s?.Scaling ?? 1.0;
         }
 
+        /// <summary>
+        /// The tree's size in device-independent pixels. Big sizes shrink, keeping their shape,
+        /// so the tree always fits the usable area of the screen it's on.
+        /// </summary>
+        Size TreeDims(int sizeIndex)
+        {
+            double w = SizeDims[sizeIndex, 0], h = SizeDims[sizeIndex, 1];
+            var screen = tree.Screens.ScreenFromWindow(tree) ?? tree.Screens.Primary;
+            if (screen != null)
+            {
+                double sc = screen.Scaling > 0 ? screen.Scaling : 1;
+                double maxW = screen.WorkingArea.Width / sc, maxH = screen.WorkingArea.Height / sc;
+                double fit = Math.Min(1.0, Math.Min(maxW / w, maxH / h));
+                w *= fit; h *= fit;
+            }
+            return new Size(Math.Round(w), Math.Round(h));
+        }
+
         PixelSize SizeInPixels(int sizeIndex)
         {
             double sc = Scaling();
-            return new PixelSize((int)(SizeDims[sizeIndex, 0] * sc), (int)(SizeDims[sizeIndex, 1] * sc));
+            var d = TreeDims(sizeIndex);
+            return new PixelSize((int)(d.Width * sc), (int)(d.Height * sc));
         }
 
         PixelRect CurrentWorkingArea()
