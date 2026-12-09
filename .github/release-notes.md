@@ -1,7 +1,7 @@
 A spinning 3D Christmas tree that sits on your Windows 10/11 desktop, right on the wallpaper and behind your open windows, with a system-tray icon for its settings.
 
 ### Download
-**ChristmasTree.exe** (below) is a single file with nothing to install. It runs on the .NET Framework already built into Windows 10 and 11. Windows SmartScreen may warn you because the exe isn't code-signed: choose *More info → Run anyway*.
+Download **{ZIP}** (below), unzip it, and run **ChristmasTree.exe**. There's nothing to install: it runs on the .NET Framework already built into Windows 10 and 11. Windows SmartScreen may warn you because the exe isn't code-signed: choose *More info → Run anyway*.
 
 ### Features
 - Realistic fir or classic low-poly tree
