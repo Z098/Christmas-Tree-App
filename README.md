@@ -21,8 +21,8 @@ A spinning 3D Christmas tree that sits on your Windows 10/11 desktop, right on t
 
 ## Install and use
 
-1. Download `ChristmasTree.exe` from [Releases](../../releases), or build it yourself (see below).
-2. Put it somewhere permanent and double-click it. Windows SmartScreen may warn you because the exe isn't code-signed: choose *More info → Run anyway*.
+1. Download `ChristmasTree-<version>.zip` from [Releases](../../releases), or build the exe yourself (see below).
+2. Unzip it somewhere permanent and double-click `ChristmasTree.exe`. Windows SmartScreen may warn you because the exe isn't code-signed: choose *More info → Run anyway*.
 3. The tree appears in the bottom-right corner and a tree icon appears in the system tray.
 
 | Action | What it does |
@@ -42,7 +42,7 @@ Settings are stored in `HKCU\Software\DesktopChristmasTree`. *Start with Windows
 
 The code is plain C# 5 with WinForms and GDI+. There's no WPF, DirectX, or NuGet dependency.
 
-**Releases are built by GitHub Actions** (`.github/workflows/release.yml`): on the Actions tab, open *Build release* → *Run workflow* and enter a tag such as `v1.5.0`. Pushing a `v*` tag does the same. The workflow builds the exe on Windows with `build.bat` and publishes it as a release, using the notes in `.github/release-notes.md`.
+**Releases are built by GitHub Actions** (`.github/workflows/release.yml`): on the Actions tab, open *Build release* → *Run workflow* and enter a tag such as `v1.5.0`. Pushing a `v*` tag does the same. The workflow builds the exe on Windows with `build.bat` zips it with the license, and publishes the zip as a release, using the notes in `.github/release-notes.md`.
 
 ## How it works
 

@@ -53,15 +53,27 @@ jobs:
           REF: ${{ github.ref_name }}
         run: |
           if ($env:TAG -notmatch '^v\d+(\.\d+)*$') { throw "Tag '$($env:TAG)' should look like v1.4.0" }
-          $hash = (Get-Content sha256.txt).Trim()
-          $notes = (Get-Content .github/release-notes.md -Raw) + "`n`nSHA-256 of ``ChristmasTree.exe``: ``$hash```n"
+
+          # Package the exe and license in a zip
+          $zip = "ChristmasTree-$($env:TAG).zip"
+          Compress-Archive -Path ChristmasTree.exe, LICENSE -DestinationPath $zip -Force
+          $exeHash = (Get-Content sha256.txt).Trim()
+          $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "Packaged $zip ($((Get-Item $zip).Length) bytes)"
+
+          $notes = (Get-Content .github/release-notes.md -Raw).Replace('{ZIP}', $zip) +
+                   "`n`nSHA-256 checksums:`n- ``$zip``: ``$zipHash```n- ``ChristmasTree.exe`` (inside the zip): ``$exeHash```n"
           Set-Content -Path notes.md -Value $notes -Encoding utf8
 
           gh release view $env:TAG *> $null
           if ($LASTEXITCODE -eq 0) {
-            "Release $($env:TAG) already exists; replacing its exe."
-            gh release upload $env:TAG ChristmasTree.exe --clobber
+            "Release $($env:TAG) already exists; replacing its download and notes."
+            # remove a loose exe left by older versions of this workflow
+            gh release delete-asset $env:TAG ChristmasTree.exe --yes 2>$null
+            gh release upload $env:TAG $zip --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Uploading the zip failed" }
+            gh release edit $env:TAG --notes-file notes.md
           } else {
-            gh release create $env:TAG ChristmasTree.exe --target $env:REF --title "Desktop Christmas Tree $($env:TAG)" --notes-file notes.md
+            gh release create $env:TAG $zip --target $env:REF --title "Desktop Christmas Tree $($env:TAG)" --notes-file notes.md
           }
           if ($LASTEXITCODE -ne 0) { throw "Publishing the release failed" }
