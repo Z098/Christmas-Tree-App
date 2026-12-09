@@ -62,16 +62,19 @@ jobs:
           $exe = "out/win-x64/ChristmasTree/ChristmasTree.exe"
           $p = Start-Process $exe -PassThru
           Start-Sleep 12
-          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size, [System.Drawing.CopyPixelOperation]::SourceCopy -bor [System.Drawing.CopyPixelOperation]::CaptureBlt)
-          $small = New-Object System.Drawing.Bitmap $bmp, ([int]($b.Width / 2)), ([int]($b.Height / 2))
-          $small.Save("$PWD/shot.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          try {
+            Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $small = New-Object System.Drawing.Bitmap $bmp, ([int]($b.Width / 2)), ([int]($b.Height / 2))
+            $small.Save("$PWD/shot.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          } catch { "Screenshot failed: $_" }
+          "Process still running: $(-not $p.HasExited)"
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           "=====LOG-BEGIN"; Get-Content out/win-x64/ChristmasTree/ChristmasTree.log -ErrorAction SilentlyContinue; "=====LOG-END"
-          "=====PNG-BEGIN shot-windows.png"; [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/shot.png")); "=====PNG-END"
+          if (Test-Path shot.png) { "=====PNG-BEGIN shot-windows.png"; [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/shot.png")); "=====PNG-END" }
 
       - name: Smoke test (Linux)
         if: matrix.rid == 'linux-x64'
