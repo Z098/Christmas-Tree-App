@@ -38,7 +38,11 @@ jobs:
       - name: Build the Visual Studio solution
         if: runner.os == 'Windows'
         shell: bash
-        run: dotnet build ChristmasTree.slnx -c Debug
+        run: |
+          dotnet build ChristmasTree.slnx -c Debug 2>&1 | tee build.txt
+          # fail on known-vulnerable packages
+          if grep -q "warning NU190" build.txt; then echo "Vulnerable package found"; exit 1; fi
+          dotnet list src/ChristmasTree.csproj package --include-transitive | grep -i -E "Tmds|Avalonia " || true
 
       - name: Build and package
         shell: bash
