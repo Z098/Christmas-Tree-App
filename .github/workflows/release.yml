@@ -1,0 +1,56 @@
+name: Build release
+
+# Builds ChristmasTree.exe on Windows with build.bat and publishes it as a GitHub release.
+#  - Actions tab -> "Build release" -> "Run workflow", enter a tag such as v1.4.0
+#  - or push a tag:  git tag v1.5.0 && git push origin v1.5.0
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag to create (for example v1.4.0)"
+        required: true
+        default: "v1.4.0"
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ChristmasTree.exe
+        shell: cmd
+        run: build.bat
+
+      - name: Check the build
+        shell: pwsh
+        run: |
+          $exe = Get-Item ChristmasTree.exe
+          if ($exe.Length -lt 50000) { throw "ChristmasTree.exe is unexpectedly small ($($exe.Length) bytes)" }
+          $hash = (Get-FileHash ChristmasTree.exe -Algorithm SHA256).Hash.ToLower()
+          "Built ChristmasTree.exe: $($exe.Length) bytes, SHA-256 $hash"
+          Set-Content -Path sha256.txt -Value $hash
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+        run: |
+          if ($env:TAG -notmatch '^v\d+(\.\d+)*$') { throw "Tag '$($env:TAG)' should look like v1.4.0" }
+          $hash = (Get-Content sha256.txt).Trim()
+          $notes = (Get-Content .github/release-notes.md -Raw) + "`n`nSHA-256 of ``ChristmasTree.exe``: ``$hash```n"
+          Set-Content -Path notes.md -Value $notes -Encoding utf8
+
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            "Release $($env:TAG) already exists; replacing its exe."
+            gh release upload $env:TAG ChristmasTree.exe --clobber
+          } else {
+            gh release create $env:TAG ChristmasTree.exe --target $env:GITHUB_SHA --title "Desktop Christmas Tree $($env:TAG)" --notes-file notes.md
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Publishing the release failed" }

@@ -42,6 +42,8 @@ Settings are stored in `HKCU\Software\DesktopChristmasTree`. *Start with Windows
 
 The code is plain C# 5 with WinForms and GDI+. There's no WPF, DirectX, or NuGet dependency.
 
+**Releases are built by GitHub Actions** (`.github/workflows/release.yml`): on the Actions tab, open *Build release* → *Run workflow* and enter a tag such as `v1.5.0`. Pushing a `v*` tag does the same. The workflow builds the exe on Windows with `build.bat` and publishes it as a release, using the notes in `.github/release-notes.md`.
+
 ## How it works
 
 - `src/Program.cs`: tray icon, menu, settings, and the tree window. The window is a borderless *layered* window with per-pixel alpha (`UpdateLayeredWindow`), so only the tree is drawn and clicks pass through the transparent parts. It is owned by the shell's desktop window, which keeps it directly above the wallpaper and below normal windows.
