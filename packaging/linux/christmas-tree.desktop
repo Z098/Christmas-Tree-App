@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop Christmas Tree
+Comment=A spinning 3D Christmas tree for your desktop
+Exec=ChristmasTree
+Icon=christmas-tree
+Terminal=false
+Categories=Utility;

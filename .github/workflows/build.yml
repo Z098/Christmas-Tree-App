@@ -1,0 +1,61 @@
+name: Build
+
+# Compiles and packages every platform on pushes to work branches and on pull requests,
+# and renders preview frames on Linux.
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: ubuntu-latest,  rid: linux-x64 }
+          - { os: macos-latest,   rid: osx-arm64 }
+          - { os: macos-latest,   rid: osx-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      # actions/checkout can't fetch from repositories that use SHA-256 commit IDs (like this one)
+      - name: Get the source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          gh repo clone "$GITHUB_REPOSITORY" . -- --depth 1 --branch "$REF"
+          git log -1 --oneline
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build and package
+        shell: bash
+        run: scripts/package.sh ${{ matrix.rid }} 2.0.0
+
+      - name: Render preview frames
+        if: matrix.rid == 'linux-x64'
+        shell: bash
+        run: |
+          EXE=out/linux-x64/ChristmasTree/ChristmasTree
+          for style in real low rainbow; do
+            "$EXE" --render-test "preview-$style.png" "$style" 260 30
+          done
+          "$EXE" --render-test preview-real-large.png real 520 30
+          for f in preview-*.png; do
+            echo "=====PNG-BEGIN $f"
+            base64 -w 0 "$f"; echo
+            echo "=====PNG-END $f"
+          done
+
+      - name: Keep the zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChristmasTree-${{ matrix.rid }}
+          path: dist/*.zip
+          retention-days: 7
