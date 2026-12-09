@@ -16,7 +16,9 @@ namespace ChristmasTree
     sealed class App : Application
     {
         static readonly string[] SizeNames = { "Small", "Medium", "Large", "Huge" };
-        static readonly double[,] SizeDims = { { 180, 250 }, { 260, 360 }, { 380, 525 }, { 1040, 1440 } };
+        // Each size is a share of the screen's usable height (Huge fills it); the width keeps the tree's shape.
+        static readonly double[] SizeShare = { 0.25, 0.35, 0.50, 1.00 };
+        const double TreeAspect = 260.0 / 360.0;
         static readonly string[] SpinNames = { "Off", "Slow", "Normal", "Fast" };
         static readonly double[] SpinSpeeds = { 0, 7, 15, 36 };
         static readonly string[] LightNames = { "Multicolor", "Rainbow", "Warm white", "White" };
@@ -43,7 +45,7 @@ namespace ChristmasTree
         {
             settings = Settings.Load();
             tree = new TreeWindow();
-            tree.Moved += () => { SavePosition(); };
+            tree.Moved += () => { RefitIfScreenChanged(); SavePosition(); };
 
             ApplyAll();
             BuildMenus();
@@ -260,7 +262,10 @@ namespace ChristmasTree
         void SetSize(int idx)
         {
             var screen = CurrentWorkingArea();
-            var before = new PixelRect(tree.Position, SizeInPixels(settings.Size));
+            double sc = Scaling();
+            var current = double.IsNaN(tree.Width) ? SizeInPixels(settings.Size)
+                          : new PixelSize((int)(tree.Width * sc), (int)(tree.Height * sc));
+            var before = new PixelRect(tree.Position, current);
             settings.Size = Clamp(idx, 0, 3);
             var size = SizeInPixels(settings.Size);
             var dims = TreeDims(settings.Size);
@@ -277,22 +282,29 @@ namespace ChristmasTree
             return s?.Scaling ?? 1.0;
         }
 
-        /// <summary>
-        /// The tree's size in device-independent pixels. Big sizes shrink, keeping their shape,
-        /// so the tree always fits the usable area of the screen it's on.
-        /// </summary>
+        /// <summary>The tree's size in device-independent pixels, from the height of the screen it's on.</summary>
         Size TreeDims(int sizeIndex)
         {
-            double w = SizeDims[sizeIndex, 0], h = SizeDims[sizeIndex, 1];
             var screen = tree.Screens.ScreenFromWindow(tree) ?? tree.Screens.Primary;
-            if (screen != null)
-            {
-                double sc = screen.Scaling > 0 ? screen.Scaling : 1;
-                double maxW = screen.WorkingArea.Width / sc, maxH = screen.WorkingArea.Height / sc;
-                double fit = Math.Min(1.0, Math.Min(maxW / w, maxH / h));
-                w *= fit; h *= fit;
-            }
-            return new Size(Math.Round(w), Math.Round(h));
+            double sc = screen != null && screen.Scaling > 0 ? screen.Scaling : 1;
+            double usableH = screen != null ? screen.WorkingArea.Height / sc : 1040;
+            double usableW = screen != null ? screen.WorkingArea.Width / sc : 1920;
+            double h = usableH * SizeShare[sizeIndex];
+            double w = h * TreeAspect;
+            if (w > usableW) { w = usableW; h = w / TreeAspect; }   // very tall, narrow screens
+            return new Size(Math.Floor(w), Math.Floor(h));
+        }
+
+        /// <summary>
+        /// Re-fit the tree when the screen it's on changes size (new resolution, scaling, taskbar,
+        /// or the tree was dragged to another monitor), keeping its bottom center in place.
+        /// </summary>
+        void RefitIfScreenChanged()
+        {
+            var d = TreeDims(settings.Size);
+            if (Math.Abs(d.Width - tree.Width) < 2 && Math.Abs(d.Height - tree.Height) < 2) return;
+            Log.W("Screen changed: resizing tree from " + tree.Width + "x" + tree.Height + " to " + d.Width + "x" + d.Height);
+            SetSize(settings.Size);
         }
 
         PixelSize SizeInPixels(int sizeIndex)
@@ -345,7 +357,8 @@ namespace ChristmasTree
             {
                 if (exiting) return;
                 if (settings.Visible && !tree.IsVisible) { Log.W("Heartbeat: tree should be visible but isn't, re-showing."); tree.ShowTree(); }
-                else if (settings.Visible && tree.OwnerLost) { Log.W("Heartbeat: desktop owner lost (Explorer restarted?), re-attaching."); tree.ApplyLayer(); }
+                if (settings.Visible && tree.IsVisible) RefitIfScreenChanged();
+                if (settings.Visible && tree.OwnerLost) { Log.W("Heartbeat: desktop owner lost (Explorer restarted?), re-attaching."); tree.ApplyLayer(); }
 
                 string beat = string.Format("visible={0} pos={1} size={2}x{3} topmost={4} scaling={5}",
                     tree.IsVisible, tree.Position, tree.Width, tree.Height, tree.AlwaysOnTop, tree.RenderScaling);
