@@ -109,9 +109,61 @@ jobs:
           echo "=====LOG-BEGIN"; cat ~/Library/Application\ Support/DesktopChristmasTree/ChristmasTree.log || true; echo "=====LOG-END"
           echo "=====PNG-BEGIN shot-macos.png"; base64 -i shot.png | tr -d '\n'; echo; echo "=====PNG-END"
 
-      - name: Keep the zip
+      # Install and uninstall each installer to make sure it works.
+      - name: Test installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-Process ChristmasTree -ErrorAction SilentlyContinue | Stop-Process -Force
+          $setup = Get-ChildItem dist/*-setup.exe | Select-Object -First 1
+          "Installing $($setup.Name) ($([int]($setup.Length/1MB)) MB)"
+          Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=autostart' -Wait
+          $app = Join-Path $env:LOCALAPPDATA "Programs\Desktop Christmas Tree\ChristmasTree.exe"
+          if (-not (Test-Path $app)) { throw "not installed: $app" }
+          $lnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Desktop Christmas Tree.lnk"
+          if (-not (Test-Path $lnk)) { throw "no Start menu shortcut" }
+          $run = (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).DesktopChristmasTree
+          "Run key: $run"
+          if (-not $run) { throw "autostart not set" }
+          $un = Join-Path $env:LOCALAPPDATA "Programs\Desktop Christmas Tree\unins000.exe"
+          Start-Process $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep 3
+          if (Test-Path $app) { throw "uninstall left the exe behind" }
+          if ((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).DesktopChristmasTree) { throw "uninstall left the Run key" }
+          "Installer OK"
+
+      - name: Test installer (Linux)
+        if: matrix.rid == 'linux-x64'
+        shell: bash
+        run: |
+          DEB=$(ls dist/*.deb | head -1)
+          dpkg-deb --info "$DEB" | sed -n '1,20p'
+          sudo apt-get install -y -qq "./$DEB" >/dev/null
+          test -x /opt/christmas-tree/ChristmasTree
+          test -L /usr/bin/christmas-tree
+          desktop-file-validate /usr/share/applications/christmas-tree.desktop 2>/dev/null || cat /usr/share/applications/christmas-tree.desktop
+          christmas-tree --render-test /tmp/installed.png real 260 30
+          sudo apt-get remove -y -qq christmas-tree >/dev/null
+          test ! -e /opt/christmas-tree/ChristmasTree
+          echo "Installer OK"
+
+      - name: Test installer (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          DMG=$(ls dist/*.dmg | head -1)
+          ls -l "$DMG"
+          MNT=$(hdiutil attach -nobrowse -readonly "$DMG" | tail -1 | cut -f3-)
+          ls -la "$MNT"
+          test -d "$MNT/Christmas Tree.app"
+          test -L "$MNT/Applications"
+          codesign --verify --deep "$MNT/Christmas Tree.app" && echo "signature OK"
+          hdiutil detach "$MNT" >/dev/null
+          echo "Installer OK"
+
+      - name: Keep the downloads
         uses: actions/upload-artifact@v4
         with:
           name: ChristmasTree-${{ matrix.rid }}
-          path: dist/*.zip
+          path: dist/*
           retention-days: 7

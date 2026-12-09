@@ -2,7 +2,8 @@
 # Builds and zips the app for one platform.
 #   scripts/package.sh <rid> [version]
 #   rid: win-x64 | linux-x64 | linux-arm64 | osx-arm64 | osx-x64   (osx-* must run on a Mac)
-# Output: dist/ChristmasTree-v<version>-<platform>.zip
+# Output in dist/: ChristmasTree-v<version>-<platform>.zip plus an installer
+#   (Windows -setup.exe, macOS .dmg, Linux .deb)
 set -euo pipefail
 RID="$1"; VERSION="${2:-2.0.0}"; VERSION="${VERSION#v}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -36,6 +37,16 @@ if [[ "$RID" == osx-* ]]; then
   codesign --force --deep --sign - "$APP"     # ad-hoc signature (required to run on Apple Silicon)
   cp "$ROOT/LICENSE" "$OUT/LICENSE"
   (cd "$OUT" && ditto -c -k --sequesterRsrc --keepParent "Christmas Tree.app" "$ZIP" && zip -q "$ZIP" LICENSE)
+
+  # Installer: a disk image with the app and a shortcut to /Applications to drag it onto
+  DMG="$DIST/ChristmasTree-v$VERSION-$PLATFORM.dmg"
+  DMGSTAGE="$OUT/dmg"; rm -rf "$DMGSTAGE"; mkdir -p "$DMGSTAGE"
+  cp -R "$APP" "$DMGSTAGE/"
+  ln -s /Applications "$DMGSTAGE/Applications"
+  cp "$ROOT/LICENSE" "$DMGSTAGE/LICENSE.txt"
+  rm -f "$DMG"
+  hdiutil create -volname "Christmas Tree" -srcfolder "$DMGSTAGE" -ov -format UDZO "$DMG" >/dev/null
+  ls -l "$DMG"
 else
   # Windows / Linux: one self-contained executable
   dotnet publish "$ROOT/src/ChristmasTree.csproj" "${common[@]}" \
@@ -50,5 +61,44 @@ else
   fi
   cp "$ROOT/LICENSE" "$STAGE/"
   (cd "$OUT" && if command -v zip >/dev/null; then zip -qr "$ZIP" ChristmasTree; else powershell -NoProfile -Command "Compress-Archive -Path ChristmasTree -DestinationPath '$(cygpath -w "$ZIP")'"; fi)
+
+  if [[ "$RID" == win-* ]]; then
+    # Installer: Inno Setup (preinstalled on GitHub's Windows runners; otherwise install it from jrsoftware.org)
+    ISCC="${ISCC:-/c/Program Files (x86)/Inno Setup 6/ISCC.exe}"
+    if [[ ! -x "$ISCC" ]] && command -v choco >/dev/null; then choco install innosetup -y --no-progress >/dev/null; fi
+    MSYS2_ARG_CONV_EXCL='*' "$ISCC" /Q "/DMyVersion=$VERSION" "/DSourceExe=$(cygpath -w "$STAGE/ChristmasTree.exe")" \
+      "/DOutputDir=$(cygpath -w "$DIST")" "$(cygpath -w "$ROOT/packaging/windows/ChristmasTree.iss")"
+    ls -l "$DIST/ChristmasTree-v$VERSION-windows-x64-setup.exe"
+  else
+    # Installer: a .deb package (Ubuntu, Debian, Mint, Pop!_OS ...)
+    case "$RID" in linux-x64) DEBARCH=amd64 ;; linux-arm64) DEBARCH=arm64 ;; *) DEBARCH="${RID#linux-}" ;; esac
+    PKG="$OUT/deb"; rm -rf "$PKG"
+    mkdir -p "$PKG/DEBIAN" "$PKG/opt/christmas-tree" "$PKG/usr/bin" "$PKG/usr/share/applications" \
+             "$PKG/usr/share/icons/hicolor/256x256/apps" "$PKG/usr/share/doc/christmas-tree"
+    install -m 755 "$STAGE/ChristmasTree" "$PKG/opt/christmas-tree/ChristmasTree"
+    ln -s /opt/christmas-tree/ChristmasTree "$PKG/usr/bin/christmas-tree"
+    sed 's|^Exec=.*|Exec=/opt/christmas-tree/ChristmasTree|' "$ROOT/packaging/linux/christmas-tree.desktop" > "$PKG/usr/share/applications/christmas-tree.desktop"
+    install -m 644 "$ROOT/src/Assets/tree.png" "$PKG/usr/share/icons/hicolor/256x256/apps/christmas-tree.png"
+    install -m 644 "$ROOT/LICENSE" "$PKG/usr/share/doc/christmas-tree/copyright"
+    SIZE_KB=$(du -sk "$PKG" | cut -f1)
+    cat > "$PKG/DEBIAN/control" <<CONTROL
+Package: christmas-tree
+Version: $VERSION
+Architecture: $DEBARCH
+Maintainer: Z098 <https://github.com/Z098/Christmas-Tree-App>
+Installed-Size: $SIZE_KB
+Depends: libx11-6, libice6, libsm6, libfontconfig1
+Recommends: libayatana-appindicator3-1 | libappindicator3-1
+Section: games
+Priority: optional
+Homepage: https://github.com/Z098/Christmas-Tree-App
+Description: Spinning 3D Christmas tree for your desktop
+ A realistic or low-poly 3D Christmas tree that sits on the desktop behind
+ your windows, with twinkling lights, falling snow and a tray icon for settings.
+CONTROL
+    DEB="$DIST/christmas-tree_${VERSION}_${DEBARCH}.deb"
+    dpkg-deb --build --root-owner-group "$PKG" "$DEB" >/dev/null
+    ls -l "$DEB"
+  fi
 fi
 ls -l "$ZIP"
