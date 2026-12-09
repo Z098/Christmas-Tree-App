@@ -1,8 +1,16 @@
-# build output (download the exe from Releases instead)
+# build output (download the app from Releases instead)
 *.exe
 *.pdb
 bin/
 obj/
+out/
+dist/
 
-# diagnostic log written next to the exe
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# diagnostic log written next to the exe, and test renders
 *.log
+src/preview.png

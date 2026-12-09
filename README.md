@@ -62,7 +62,9 @@ Settings are stored in `settings.json` in `%APPDATA%\DesktopChristmasTree` (Wind
 
 ## Build
 
-You need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
+**Visual Studio 2026:** open `ChristmasTree.slnx` and press **F5** to run the app with the debugger. In the toolbar's launch-profile menu, *Render preview frames* instead renders a still image of the tree to `src/preview.png` without opening a window. Use the **.NET desktop development** workload, which includes the .NET 10 SDK.
+
+**Command line:** you need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ```bash
 dotnet run --project src                      # run it
@@ -77,7 +79,7 @@ scripts/package.sh win-x64                    # or linux-x64, linux-arm64, osx-a
 
 ## How it works
 
-The app is built on [Avalonia](https://avaloniaui.net/) (cross-platform .NET UI) and [SkiaSharp](https://github.com/mono/SkiaSharp).
+The app is built with .NET 10 on [Avalonia](https://avaloniaui.net/) (cross-platform .NET UI) and [SkiaSharp](https://github.com/mono/SkiaSharp).
 
 - `src/App.cs`: tray icon, menu (shared by the tray and the right-click menu), and settings.
 - `src/TreeWindow.cs`: the borderless, transparent tree window and its frame loop.

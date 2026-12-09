@@ -147,7 +147,39 @@ namespace ChristmasTree
         };
 
         /// <summary>One small bell on the strap: a few inharmonic ringing modes.</summary>
-        sealed class Bell { public double[] Freq, Decay, Amp; }
+        sealed class Bell
+        {
+            public double[] Freq, Decay, Amp;
+            // Pre-rendered rings (a few takes with different phases), full and slightly dulled.
+            // Mixing a stored ring is far cheaper than synthesizing every clink from scratch.
+            public float[][] Full, Dull;
+        }
+
+        static float[] RenderRing(Bell b, double bright, Random rnd)
+        {
+            int len = 0;
+            for (int k = 0; k < b.Freq.Length; k++) len = Math.Max(len, (int)(b.Decay[k] * BellRate * 6));
+            var ring = new float[len];
+            int attack = Math.Max(1, (int)(BellRate * currentAttack));   // a soft start avoids a sharp click
+            for (int k = 0; k < b.Freq.Length; k++)
+            {
+                double w = 2 * Math.PI * Math.Min(20000, b.Freq[k]) / BellRate;
+                double damp = Math.Exp(-1.0 / (b.Decay[k] * BellRate));
+                double cr = Math.Cos(w) * damp, ci = Math.Sin(w) * damp;
+                double phase = rnd.NextDouble() * 2 * Math.PI;
+                double re = Math.Cos(phase), im = Math.Sin(phase);
+                double a = b.Amp[k] * Math.Pow(bright, k);
+                int n = (int)(b.Decay[k] * BellRate * 6);
+                for (int i = 0; i < n; i++)
+                {
+                    ring[i] += (float)(a * im * (i < attack ? i / (double)attack : 1.0));
+                    double nr = re * cr - im * ci;
+                    im = re * ci + im * cr;
+                    re = nr;
+                }
+            }
+            return ring;
+        }
 
         static Bell[] MakeBells(Random rnd, BellTone tone)
         {
@@ -192,6 +224,28 @@ namespace ChristmasTree
         {
             double gl = Math.Cos((pan + 1) * Math.PI / 4), gr = Math.Sin((pan + 1) * Math.PI / 4);
             int frames = lr.Length / 2;
+            if (Math.Abs(pitch - 1) < 1e-9 && bright >= 0.8)
+            {
+                // fast path: mix a pre-rendered ring
+                bool full = bright >= 0.92;
+                var takes = full ? b.Full : b.Dull;
+                if (takes == null)
+                {
+                    takes = new float[3][];
+                    for (int i = 0; i < takes.Length; i++) takes[i] = RenderRing(b, full ? 1.0 : 0.85, rnd);
+                    if (full) b.Full = takes; else b.Dull = takes;
+                }
+                var ring = takes[rnd.Next(takes.Length)];
+                float fl = (float)(amp * gl), fr = (float)(amp * gr);
+                int from = Math.Max(0, -start), to = Math.Min(ring.Length, frames - start);
+                for (int i = from; i < to; i++)
+                {
+                    int f = 2 * (start + i);
+                    lr[f] += fl * ring[i];
+                    lr[f + 1] += fr * ring[i];
+                }
+                return;
+            }
             for (int k = 0; k < b.Freq.Length; k++)
             {
                 double w = 2 * Math.PI * Math.Min(20000, b.Freq[k] * pitch) / BellRate;
