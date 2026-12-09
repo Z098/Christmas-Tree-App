@@ -15,9 +15,12 @@ namespace ChristmasTree
     /// <summary>Owns the tray icon, the menu, the settings and the tree window.</summary>
     sealed class App : Application
     {
-        static readonly string[] SizeNames = { "Small", "Medium", "Large", "Huge" };
+        // Size ids as stored in settings (0-3 match version 1; Very small was added later as 4),
+        // and the order they appear in the menu.
+        static readonly string[] SizeNames = { "Small", "Medium", "Large", "Huge", "Very small" };
+        static readonly int[] SizeMenuOrder = { 4, 0, 1, 2, 3 };
         // Each size is a share of the screen's usable height (Huge fills it); the width keeps the tree's shape.
-        static readonly double[] SizeShare = { 0.25, 0.35, 0.50, 1.00 };
+        static readonly double[] SizeShare = { 0.25, 0.35, 0.50, 1.00, 0.15 };
         const double TreeAspect = 260.0 / 360.0;
         static readonly string[] SpinNames = { "Off", "Slow", "Normal", "Fast" };
         static readonly double[] SpinSpeeds = { 0, 7, 15, 36 };
@@ -73,7 +76,7 @@ namespace ChristmasTree
         // ---------------- settings ----------------
         void ApplyAll()
         {
-            settings.Size = Clamp(settings.Size, 0, 3);
+            settings.Size = Clamp(settings.Size, 0, SizeNames.Length - 1);
             settings.SpinSpeed = Clamp(settings.SpinSpeed, 0, 3);
             settings.LightMode = Clamp(settings.LightMode, 0, 3);
             settings.LightEffect = Clamp(settings.LightEffect, 0, 2);
@@ -126,7 +129,8 @@ namespace ChristmasTree
                     Get = () => settings.LightEffect, Set = i => { settings.LightEffect = i; tree.Renderer.LightEffect = i; } },
                 new ChoiceEntry { Header = "Spin", Options = SpinNames,
                     Get = () => settings.SpinSpeed, Set = i => { settings.SpinSpeed = i; tree.SpinSpeed = SpinSpeeds[i]; } },
-                new ChoiceEntry { Header = "Size", Options = SizeNames, Get = () => settings.Size, Set = SetSize },
+                new ChoiceEntry { Header = "Size", Options = Array.ConvertAll(SizeMenuOrder, id => SizeNames[id]),
+                    Get = () => Array.IndexOf(SizeMenuOrder, settings.Size), Set = i => SetSize(SizeMenuOrder[i]) },
                 new SeparatorEntry(),
                 new CheckEntry { Header = "Always on top", Get = () => settings.Topmost,
                     Set = v => { settings.Topmost = v; tree.AlwaysOnTop = v; tree.ApplyLayer(); Log.W("Always on top -> " + v); } },
@@ -266,7 +270,7 @@ namespace ChristmasTree
             var current = double.IsNaN(tree.Width) ? SizeInPixels(settings.Size)
                           : new PixelSize((int)(tree.Width * sc), (int)(tree.Height * sc));
             var before = new PixelRect(tree.Position, current);
-            settings.Size = Clamp(idx, 0, 3);
+            settings.Size = Clamp(idx, 0, SizeNames.Length - 1);
             var size = SizeInPixels(settings.Size);
             var dims = TreeDims(settings.Size);
             tree.SetTreeSize(dims.Width, dims.Height);

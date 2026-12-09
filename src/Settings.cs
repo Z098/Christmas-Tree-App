@@ -9,7 +9,7 @@ namespace ChristmasTree
     {
         public int? Left { get; set; }
         public int? Top { get; set; }
-        public int Size { get; set; } = 1;          // 0 small .. 3 huge
+        public int Size { get; set; } = 1;          // 0 small, 1 medium, 2 large, 3 huge, 4 very small
         public bool Topmost { get; set; }
         public int SpinSpeed { get; set; } = 2;     // 0 off, 1 slow, 2 normal, 3 fast
         public int LightMode { get; set; }          // 0 multicolor, 1 rainbow, 2 warm white, 3 white
