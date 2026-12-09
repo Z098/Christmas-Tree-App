@@ -88,7 +88,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get install -y -qq xvfb imagemagick >/dev/null 2>&1 || true
-          mkdir -p ~/.config/DesktopChristmasTree && echo '{ "Sound": 1 }' > ~/.config/DesktopChristmasTree/settings.json
+          mkdir -p ~/.config/DesktopChristmasTree && echo '{ "Sound": 1, "Size": 4 }' > ~/.config/DesktopChristmasTree/settings.json
           xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
             out/linux-x64/ChristmasTree/ChristmasTree & PID=$!
             sleep 12
