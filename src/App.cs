@@ -15,8 +15,13 @@ namespace ChristmasTree
     /// <summary>Owns the tray icon, the menu, the settings and the tree window.</summary>
     sealed class App : Application
     {
-        static readonly string[] SizeNames = { "Small", "Medium", "Large", "Huge" };
-        static readonly double[,] SizeDims = { { 180, 250 }, { 260, 360 }, { 380, 525 }, { 520, 720 } };
+        // Size ids as stored in settings (0-3 match version 1; Very small was added later as 4),
+        // and the order they appear in the menu.
+        static readonly string[] SizeNames = { "Small", "Medium", "Large", "Huge", "Very small" };
+        static readonly int[] SizeMenuOrder = { 4, 0, 1, 2, 3 };
+        // Each size is a share of the screen's usable height (Huge fills it); the width keeps the tree's shape.
+        static readonly double[] SizeShare = { 0.25, 0.35, 0.50, 1.00, 0.15 };
+        const double TreeAspect = 260.0 / 360.0;
         static readonly string[] SpinNames = { "Off", "Slow", "Normal", "Fast" };
         static readonly double[] SpinSpeeds = { 0, 7, 15, 36 };
         static readonly string[] LightNames = { "Multicolor", "Rainbow", "Warm white", "White" };
@@ -26,6 +31,7 @@ namespace ChristmasTree
         Settings settings;
         TreeWindow tree;
         TrayIcon tray;
+        readonly SoundPlayer sound = new SoundPlayer();
         readonly List<Action> refreshers = new List<Action>();
         readonly DispatcherTimer heartbeat = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         string lastBeat;
@@ -42,7 +48,7 @@ namespace ChristmasTree
         {
             settings = Settings.Load();
             tree = new TreeWindow();
-            tree.Moved += () => { SavePosition(); };
+            tree.Moved += () => { RefitIfScreenChanged(); SavePosition(); };
 
             ApplyAll();
             BuildMenus();
@@ -53,12 +59,14 @@ namespace ChristmasTree
                 tree.Position = new PixelPoint(settings.Left.Value, settings.Top.Value);
             else PlaceInCorner(0);
 
-            Log.W(string.Format("Settings: size={0} topmost={1} spin={2} lights={3} effect={4} snow={5} visible={6} realistic={7} pos={8},{9} autostart={10}",
+            Log.W(string.Format("Settings: size={0} topmost={1} spin={2} lights={3} effect={4} snow={5} visible={6} realistic={7} pos={8},{9} autostart={10} sound={11} volume={12}",
                 SizeNames[settings.Size], settings.Topmost, SpinNames[settings.SpinSpeed], LightNames[settings.LightMode],
-                EffectNames[settings.LightEffect], settings.Snow, settings.Visible, settings.Realistic, settings.Left, settings.Top, Autostart.IsEnabled()));
+                EffectNames[settings.LightEffect], settings.Snow, settings.Visible, settings.Realistic, settings.Left, settings.Top, Autostart.IsEnabled(),
+                SoundPlayer.ModeNames[settings.Sound], SoundPlayer.VolumeNames[settings.Volume]));
 
             SetVisible(settings.Visible, "startup");
             SingleInstance.Listen(() => Dispatcher.UIThread.Post(() => SetVisible(true, "second launch")));
+            AppDomain.CurrentDomain.ProcessExit += (s, e) => sound.Stop();
             heartbeat.Tick += (s, e) => Heartbeat();
             heartbeat.Start();
 
@@ -68,17 +76,20 @@ namespace ChristmasTree
         // ---------------- settings ----------------
         void ApplyAll()
         {
-            settings.Size = Clamp(settings.Size, 0, 3);
+            settings.Size = Clamp(settings.Size, 0, SizeNames.Length - 1);
             settings.SpinSpeed = Clamp(settings.SpinSpeed, 0, 3);
             settings.LightMode = Clamp(settings.LightMode, 0, 3);
             settings.LightEffect = Clamp(settings.LightEffect, 0, 2);
+            settings.Sound = Clamp(settings.Sound, 0, SoundPlayer.ModeNames.Length - 1);
+            settings.Volume = Clamp(settings.Volume, 0, 2);
             tree.Renderer.Realistic = settings.Realistic;
             tree.Renderer.LightMode = settings.LightMode;
             tree.Renderer.LightEffect = settings.LightEffect;
             tree.SpinSpeed = SpinSpeeds[settings.SpinSpeed];
             tree.Snow = settings.Snow;
             tree.AlwaysOnTop = settings.Topmost;
-            tree.SetTreeSize(SizeDims[settings.Size, 0], SizeDims[settings.Size, 1]);
+            var dims = TreeDims(settings.Size);
+            tree.SetTreeSize(dims.Width, dims.Height);
         }
 
         static int Clamp(int v, int lo, int hi) { return Math.Max(lo, Math.Min(hi, v)); }
@@ -118,11 +129,16 @@ namespace ChristmasTree
                     Get = () => settings.LightEffect, Set = i => { settings.LightEffect = i; tree.Renderer.LightEffect = i; } },
                 new ChoiceEntry { Header = "Spin", Options = SpinNames,
                     Get = () => settings.SpinSpeed, Set = i => { settings.SpinSpeed = i; tree.SpinSpeed = SpinSpeeds[i]; } },
-                new ChoiceEntry { Header = "Size", Options = SizeNames, Get = () => settings.Size, Set = SetSize },
+                new ChoiceEntry { Header = "Size", Options = Array.ConvertAll(SizeMenuOrder, id => SizeNames[id]),
+                    Get = () => Array.IndexOf(SizeMenuOrder, settings.Size), Set = i => SetSize(SizeMenuOrder[i]) },
                 new SeparatorEntry(),
                 new CheckEntry { Header = "Always on top", Get = () => settings.Topmost,
                     Set = v => { settings.Topmost = v; tree.AlwaysOnTop = v; tree.ApplyLayer(); Log.W("Always on top -> " + v); } },
                 new CheckEntry { Header = "Falling snow", Get = () => settings.Snow, Set = v => { settings.Snow = v; tree.Snow = v; } },
+                new ChoiceEntry { Header = "Sound", Options = SoundPlayer.ModeNames,
+                    Get = () => settings.Sound, Set = i => { settings.Sound = i; UpdateSound(); } },
+                new ChoiceEntry { Header = "Volume", Options = SoundPlayer.VolumeNames,
+                    Get = () => settings.Volume, Set = i => { settings.Volume = i; UpdateSound(); } },
                 new ChoiceEntry { Header = "Move to corner", Options = CornerNames, Get = () => -1,
                     Set = i => { SetVisible(true, "menu: Move to " + CornerNames[i]); PlaceInCorner(i); SavePosition(); } },
                 new SeparatorEntry(),
@@ -232,17 +248,32 @@ namespace ChristmasTree
             Log.W("SetVisible(" + visible + ") because: " + why + "   [" + Log.Caller() + "]");
             settings.Visible = visible;
             if (visible) tree.ShowTree(); else tree.HideTree();
+            UpdateSound();
             foreach (var r in refreshers) r();
             settings.Save();
         }
 
+        /// <summary>Play the chosen sound while the tree is shown; silence when it's hidden or off.</summary>
+        void UpdateSound()
+        {
+            int mode = settings.Visible ? settings.Sound : 0;
+            if (mode == playingMode && settings.Volume == playingVolume) return;
+            playingMode = mode; playingVolume = settings.Volume;
+            if (mode == 0) sound.Stop(); else sound.Play(mode, settings.Volume);
+        }
+        int playingMode, playingVolume = -1;
+
         void SetSize(int idx)
         {
             var screen = CurrentWorkingArea();
-            var before = new PixelRect(tree.Position, SizeInPixels(settings.Size));
-            settings.Size = Clamp(idx, 0, 3);
+            double sc = Scaling();
+            var current = double.IsNaN(tree.Width) ? SizeInPixels(settings.Size)
+                          : new PixelSize((int)(tree.Width * sc), (int)(tree.Height * sc));
+            var before = new PixelRect(tree.Position, current);
+            settings.Size = Clamp(idx, 0, SizeNames.Length - 1);
             var size = SizeInPixels(settings.Size);
-            tree.SetTreeSize(SizeDims[settings.Size, 0], SizeDims[settings.Size, 1]);
+            var dims = TreeDims(settings.Size);
+            tree.SetTreeSize(dims.Width, dims.Height);
             // grow from the bottom center, but never off the screen
             var r = new PixelRect(before.X + before.Width / 2 - size.Width / 2, before.Bottom - size.Height, size.Width, size.Height);
             tree.Position = KeepOnScreen(r, screen);
@@ -255,10 +286,36 @@ namespace ChristmasTree
             return s?.Scaling ?? 1.0;
         }
 
+        /// <summary>The tree's size in device-independent pixels, from the height of the screen it's on.</summary>
+        Size TreeDims(int sizeIndex)
+        {
+            var screen = tree.Screens.ScreenFromWindow(tree) ?? tree.Screens.Primary;
+            double sc = screen != null && screen.Scaling > 0 ? screen.Scaling : 1;
+            double usableH = screen != null ? screen.WorkingArea.Height / sc : 1040;
+            double usableW = screen != null ? screen.WorkingArea.Width / sc : 1920;
+            double h = usableH * SizeShare[sizeIndex];
+            double w = h * TreeAspect;
+            if (w > usableW) { w = usableW; h = w / TreeAspect; }   // very tall, narrow screens
+            return new Size(Math.Floor(w), Math.Floor(h));
+        }
+
+        /// <summary>
+        /// Re-fit the tree when the screen it's on changes size (new resolution, scaling, taskbar,
+        /// or the tree was dragged to another monitor), keeping its bottom center in place.
+        /// </summary>
+        void RefitIfScreenChanged()
+        {
+            var d = TreeDims(settings.Size);
+            if (Math.Abs(d.Width - tree.Width) < 2 && Math.Abs(d.Height - tree.Height) < 2) return;
+            Log.W("Screen changed: resizing tree from " + tree.Width + "x" + tree.Height + " to " + d.Width + "x" + d.Height);
+            SetSize(settings.Size);
+        }
+
         PixelSize SizeInPixels(int sizeIndex)
         {
             double sc = Scaling();
-            return new PixelSize((int)(SizeDims[sizeIndex, 0] * sc), (int)(SizeDims[sizeIndex, 1] * sc));
+            var d = TreeDims(sizeIndex);
+            return new PixelSize((int)(d.Width * sc), (int)(d.Height * sc));
         }
 
         PixelRect CurrentWorkingArea()
@@ -304,7 +361,8 @@ namespace ChristmasTree
             {
                 if (exiting) return;
                 if (settings.Visible && !tree.IsVisible) { Log.W("Heartbeat: tree should be visible but isn't, re-showing."); tree.ShowTree(); }
-                else if (settings.Visible && tree.OwnerLost) { Log.W("Heartbeat: desktop owner lost (Explorer restarted?), re-attaching."); tree.ApplyLayer(); }
+                if (settings.Visible && tree.IsVisible) RefitIfScreenChanged();
+                if (settings.Visible && tree.OwnerLost) { Log.W("Heartbeat: desktop owner lost (Explorer restarted?), re-attaching."); tree.ApplyLayer(); }
 
                 string beat = string.Format("visible={0} pos={1} size={2}x{3} topmost={4} scaling={5}",
                     tree.IsVisible, tree.Position, tree.Width, tree.Height, tree.AlwaysOnTop, tree.RenderScaling);
@@ -320,6 +378,7 @@ namespace ChristmasTree
             exiting = true;
             heartbeat.Stop();
             SavePosition();
+            sound.Dispose();
             if (tray != null) tray.IsVisible = false;
             tree.Close();
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime life) life.Shutdown();

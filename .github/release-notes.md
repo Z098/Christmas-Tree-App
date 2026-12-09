@@ -24,7 +24,8 @@ Nothing else to install, and no .NET needed.
 - Lights: Multicolor, Rainbow, Warm white, White, each with a Steady (no flashing), Gentle glow or Twinkle effect
 - Spin: Off, Slow, Normal, Fast
 - Falling snow, presents, glowing star
-- Small, Medium, Large or Huge; drag anywhere or move to any corner
+- Optional sound (off by default): music-box Christmas carols or sleigh bells, with a volume setting
+- Sizes based on your screen's height (Huge fills it); drag anywhere or move to any corner
 - Stays on the desktop behind your windows. *Always on top* is optional
 - Start with Windows / at login; remembers your settings
 - Adjusts its frame rate to your computer and stops redrawing when nothing is animating

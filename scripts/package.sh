@@ -88,7 +88,7 @@ Architecture: $DEBARCH
 Maintainer: Z098 <https://github.com/Z098/Christmas-Tree-App>
 Installed-Size: $SIZE_KB
 Depends: libx11-6, libice6, libsm6, libfontconfig1
-Recommends: libayatana-appindicator3-1 | libappindicator3-1
+Recommends: libayatana-appindicator3-1 | libappindicator3-1, pipewire-bin | pulseaudio-utils | alsa-utils
 Section: games
 Priority: optional
 Homepage: https://github.com/Z098/Christmas-Tree-App
