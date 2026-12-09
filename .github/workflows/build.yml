@@ -1,0 +1,117 @@
+name: Build
+
+# Compiles and packages every platform on pushes to work branches and on pull requests,
+# and renders preview frames on Linux.
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: ubuntu-latest,  rid: linux-x64 }
+          - { os: ubuntu-latest,  rid: linux-arm64 }
+          - { os: macos-latest,   rid: osx-arm64 }
+          - { os: macos-latest,   rid: osx-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      # actions/checkout can't fetch from repositories that use SHA-256 commit IDs (like this one)
+      - name: Get the source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          gh repo clone "$GITHUB_REPOSITORY" . -- --depth 1 --branch "$REF"
+          git log -1 --oneline
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build and package
+        shell: bash
+        run: scripts/package.sh ${{ matrix.rid }} 2.0.0
+
+      - name: Render preview frames
+        if: matrix.rid == 'linux-x64'
+        shell: bash
+        run: |
+          EXE=out/linux-x64/ChristmasTree/ChristmasTree
+          for style in real low rainbow; do
+            "$EXE" --render-test "preview-$style.png" "$style" 260 30
+          done
+          "$EXE" --render-test preview-real-large.png real 520 30
+          for f in preview-*.png; do
+            echo "=====PNG-BEGIN $f"
+            base64 -w 0 "$f"; echo
+            echo "=====PNG-END $f"
+          done
+
+      # Launch the real app for a few seconds, then print its log and a screenshot of the desktop.
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $exe = "out/win-x64/ChristmasTree/ChristmasTree.exe"
+          # start "always on top" so the screenshot shows the tree above the runner's console window
+          $cfg = Join-Path $env:APPDATA "DesktopChristmasTree"
+          New-Item -ItemType Directory -Force $cfg | Out-Null
+          '{ "Topmost": true, "Snow": true }' | Set-Content (Join-Path $cfg "settings.json")
+          $p = Start-Process $exe -PassThru
+          Start-Sleep 12
+          try {
+            Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $small = New-Object System.Drawing.Bitmap $bmp, ([int]($b.Width / 2)), ([int]($b.Height / 2))
+            $small.Save("$PWD/shot.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          } catch { "Screenshot failed: $_" }
+          "Process still running: $(-not $p.HasExited)"
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          "=====LOG-BEGIN"; Get-Content out/win-x64/ChristmasTree/ChristmasTree.log -ErrorAction SilentlyContinue; "=====LOG-END"
+          if (Test-Path shot.png) { "=====PNG-BEGIN shot-windows.png"; [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/shot.png")); "=====PNG-END" }
+
+      - name: Smoke test (Linux)
+        if: matrix.rid == 'linux-x64'
+        continue-on-error: true
+        shell: bash
+        run: |
+          sudo apt-get install -y -qq xvfb imagemagick >/dev/null 2>&1 || true
+          xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
+            out/linux-x64/ChristmasTree/ChristmasTree & PID=$!
+            sleep 12
+            import -window root shot-full.png
+            kill $PID || true'
+          convert shot-full.png -resize 50% shot.png
+          echo "=====LOG-BEGIN"; cat ~/.config/DesktopChristmasTree/ChristmasTree.log || true; echo "=====LOG-END"
+          echo "=====PNG-BEGIN shot-linux.png"; base64 -w 0 shot.png; echo; echo "=====PNG-END"
+
+      - name: Smoke test (macOS)
+        if: matrix.rid == 'osx-arm64'
+        continue-on-error: true
+        shell: bash
+        run: |
+          "out/osx-arm64/Christmas Tree.app/Contents/MacOS/ChristmasTree" & PID=$!
+          sleep 12
+          screencapture -x shot-full.png || true
+          kill $PID || true
+          sips -Z 900 shot-full.png --out shot.png >/dev/null || true
+          echo "=====LOG-BEGIN"; cat ~/Library/Application\ Support/DesktopChristmasTree/ChristmasTree.log || true; echo "=====LOG-END"
+          echo "=====PNG-BEGIN shot-macos.png"; base64 -i shot.png | tr -d '\n'; echo; echo "=====PNG-END"
+
+      - name: Keep the zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChristmasTree-${{ matrix.rid }}
+          path: dist/*.zip
+          retention-days: 7

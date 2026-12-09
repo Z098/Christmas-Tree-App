@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
+using SkiaSharp;
 
 namespace ChristmasTree
 {
@@ -24,9 +22,9 @@ namespace ChristmasTree
         const double TuftWorldSize = 0.15;
 
         // Foliage greens: fir, blue-green spruce, yellow-green new growth
-        static readonly Color[] TuftHues =
+        static readonly SKColor[] TuftHues =
         {
-            Color.FromArgb(36, 84, 46), Color.FromArgb(30, 74, 60), Color.FromArgb(72, 112, 50),
+            new SKColor(36, 84, 46), new SKColor(30, 74, 60), new SKColor(72, 112, 50),
         };
         const int Shapes = 6, Levels = 14;
 
@@ -167,7 +165,7 @@ namespace ChristmasTree
                 var it = new Item
                 {
                     Img = TuftImage(t.Shape, t.Hue, lvl, Math.Max(3, px)),
-                    P0 = new PointF((float)(cx + focal * d.X / depth), (float)(cy - focal * y / depth)),
+                    P0 = new SKPoint((float)(cx + focal * d.X / depth), (float)(cy - focal * y / depth)),
                     Depth = depth,
                 };
                 items.Add(it);
@@ -175,35 +173,43 @@ namespace ChristmasTree
         }
 
         // ---------- needle sprites, cached ----------
-        readonly Dictionary<int, Bitmap> tuftCache = new Dictionary<int, Bitmap>();
+        readonly Dictionary<int, SKImage> tuftCache = new Dictionary<int, SKImage>();
 
-        Bitmap TuftImage(int shape, int hue, int level, int size)
+        void ClearTuftCache()
         {
-            int key = ((shape * 3 + hue) * Levels + level) * 256 + Math.Min(size, 255);
-            Bitmap bmp;
-            if (tuftCache.TryGetValue(key, out bmp)) return bmp;
-            if (tuftCache.Count > 6000) { foreach (var b in tuftCache.Values) b.Dispose(); tuftCache.Clear(); }
-            bmp = DrawTuft(shape, hue, level, size);
-            tuftCache[key] = bmp;
-            return bmp;
+            foreach (var b in tuftCache.Values) b.Dispose();
+            tuftCache.Clear();
         }
 
-        static Bitmap DrawTuft(int shape, int hue, int level, int size)
+        SKImage TuftImage(int shape, int hue, int level, int size)
+        {
+            int key = ((shape * 3 + hue) * Levels + level) * 256 + Math.Min(size, 255);
+            SKImage img;
+            if (tuftCache.TryGetValue(key, out img)) return img;
+            if (tuftCache.Count > 6000) ClearTuftCache();
+            img = DrawTuft(shape, hue, level, size);
+            tuftCache[key] = img;
+            return img;
+        }
+
+        static SKImage DrawTuft(int shape, int hue, int level, int size)
         {
             int dim = size + 2;
-            var bmp = new Bitmap(dim, dim, PixelFormat.Format32bppPArgb);
             var rnd = new Random(shape * 977 + 13);
             double f = 0.18 + level * (1.25 / (Levels - 1));
-            Color baseC = TuftHues[hue];
-            Func<double, double, Color> shade = (mul, alpha) => Color.FromArgb(
-                (int)Math.Max(0, Math.Min(255, 255 * alpha)),
-                (int)Math.Max(0, Math.Min(255, baseC.R * f * mul)),
-                (int)Math.Max(0, Math.Min(255, baseC.G * f * mul)),
-                (int)Math.Max(0, Math.Min(255, baseC.B * f * mul)));
+            SKColor baseC = TuftHues[hue];
+            Func<double, double, SKColor> shade = (mul, alpha) => new SKColor(
+                (byte)Math.Max(0, Math.Min(255, baseC.Red * f * mul)),
+                (byte)Math.Max(0, Math.Min(255, baseC.Green * f * mul)),
+                (byte)Math.Max(0, Math.Min(255, baseC.Blue * f * mul)),
+                (byte)Math.Max(0, Math.Min(255, 255 * alpha)));
 
-            using (var g = Graphics.FromImage(bmp))
+            var info = new SKImageInfo(dim, dim, SKColorType.Bgra8888, SKAlphaType.Premul);
+            using (var surface = SKSurface.Create(info))
+            using (var paint = new SKPaint { IsAntialias = true })
             {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
+                var g = surface.Canvas;
+                g.Clear(SKColors.Transparent);
                 float c = dim / 2f, half = size / 2f;
                 // the twig runs along a drooping direction; needles splay off both sides of it
                 double twig = Math.PI * (0.15 + 0.7 * rnd.NextDouble()) + (shape % 2 == 0 ? 0 : Math.PI);
@@ -211,9 +217,13 @@ namespace ChristmasTree
                 float width = Math.Max(0.9f, size / 13f);
 
                 // soft dark body so tufts read as a dense mass
-                using (var b = new SolidBrush(shade(0.45, 0.7)))
-                    g.FillEllipse(b, c - half * 0.35f, c - half * 0.35f, half * 0.7f, half * 0.7f);
+                paint.Style = SKPaintStyle.Fill;
+                paint.Color = shade(0.45, 0.7);
+                g.DrawCircle(c, c, half * 0.35f, paint);
 
+                paint.Style = SKPaintStyle.Stroke;
+                paint.StrokeWidth = width;
+                paint.StrokeCap = SKStrokeCap.Round;
                 int needles = 9 + size / 2;
                 for (int i = 0; i < needles; i++)
                 {
@@ -224,11 +234,11 @@ namespace ChristmasTree
                     double len = half * (0.45 + rnd.NextDouble() * 0.5);
                     float ex = bx + (float)(Math.Cos(ang) * len), ey = by + (float)(Math.Sin(ang) * len);
                     double mul = 0.8 + rnd.NextDouble() * 0.5;
-                    using (var pen = new Pen(shade(mul, 1.0), width) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                        g.DrawLine(pen, bx, by, ex, ey);
+                    paint.Color = shade(mul, 1.0);
+                    g.DrawLine(bx, by, ex, ey, paint);
                 }
+                return surface.Snapshot();
             }
-            return bmp;
         }
     }
 }

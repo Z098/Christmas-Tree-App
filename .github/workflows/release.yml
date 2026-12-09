@@ -1,79 +1,100 @@
 name: Build release
 
-# Builds ChristmasTree.exe on Windows with build.bat and publishes it as a GitHub release.
-#  - Actions tab -> "Build release" -> "Run workflow", enter a tag such as v1.4.0
-#  - or push a tag:  git tag v1.5.0 && git push origin v1.5.0
+# Builds the app for Windows, macOS and Linux and publishes the zips as a GitHub release.
+#  - Actions tab -> "Build release" -> "Run workflow", enter a tag such as v2.0.0
+#  - or push a tag:  git tag v2.1.0 && git push origin v2.1.0
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release tag to create (for example v1.4.0)"
+        description: "Release tag to create (for example v2.0.0)"
         required: true
-        default: "v1.4.0"
+        default: "v2.0.0"
   push:
     tags: ["v*"]
 
 permissions:
   contents: write
 
+env:
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+
 jobs:
-  release:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: ubuntu-latest,  rid: linux-x64 }
+          - { os: ubuntu-latest,  rid: linux-arm64 }
+          - { os: macos-latest,   rid: osx-arm64 }
+          - { os: macos-latest,   rid: osx-x64 }
+    runs-on: ${{ matrix.os }}
     steps:
-      # actions/checkout can't fetch from repositories that use SHA-256 commit IDs (like this one),
-      # so clone with the GitHub CLI instead.
+      # actions/checkout can't fetch from repositories that use SHA-256 commit IDs (like this one)
       - name: Get the source
-        shell: pwsh
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REF: ${{ github.ref_name }}
         run: |
-          gh repo clone $env:GITHUB_REPOSITORY . -- --depth 1 --branch $env:REF
-          if ($LASTEXITCODE -ne 0) { throw "Cloning the repository failed" }
+          gh repo clone "$GITHUB_REPOSITORY" . -- --depth 1 --branch "$REF"
           git log -1 --oneline
 
-      - name: Build ChristmasTree.exe
-        shell: cmd
-        run: build.bat
-
-      - name: Check the build
-        shell: pwsh
+      - name: Check the tag
+        shell: bash
         run: |
-          $exe = Get-Item ChristmasTree.exe
-          if ($exe.Length -lt 50000) { throw "ChristmasTree.exe is unexpectedly small ($($exe.Length) bytes)" }
-          $hash = (Get-FileHash ChristmasTree.exe -Algorithm SHA256).Hash.ToLower()
-          "Built ChristmasTree.exe: $($exe.Length) bytes, SHA-256 $hash"
-          Set-Content -Path sha256.txt -Value $hash
+          if [[ ! "$TAG" =~ ^v[0-9]+(\.[0-9]+)*$ ]]; then echo "Tag '$TAG' should look like v2.0.0"; exit 1; fi
 
-      - name: Publish release
-        shell: pwsh
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build and package
+        shell: bash
+        run: scripts/package.sh ${{ matrix.rid }} "$TAG"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zip-${{ matrix.rid }}
+          path: dist/*.zip
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the source
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+          REF: ${{ github.ref_name }}
+        run: gh repo clone "$GITHUB_REPOSITORY" . -- --depth 1 --branch "$REF"
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
           REF: ${{ github.ref_name }}
         run: |
-          if ($env:TAG -notmatch '^v\d+(\.\d+)*$') { throw "Tag '$($env:TAG)' should look like v1.4.0" }
+          ls -l dist
+          {
+            cat .github/release-notes.md
+            echo
+            echo "### SHA-256 checksums"
+            (cd dist && for f in *.zip; do echo "- \`$f\`: \`$(sha256sum "$f" | cut -d' ' -f1)\`"; done)
+          } > notes.md
 
-          # Package the exe and license in a zip
-          $zip = "ChristmasTree-$($env:TAG).zip"
-          Compress-Archive -Path ChristmasTree.exe, LICENSE -DestinationPath $zip -Force
-          $exeHash = (Get-Content sha256.txt).Trim()
-          $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
-          "Packaged $zip ($((Get-Item $zip).Length) bytes)"
-
-          $notes = (Get-Content .github/release-notes.md -Raw).Replace('{ZIP}', $zip) +
-                   "`n`nSHA-256 checksums:`n- ``$zip``: ``$zipHash```n- ``ChristmasTree.exe`` (inside the zip): ``$exeHash```n"
-          Set-Content -Path notes.md -Value $notes -Encoding utf8
-
-          gh release view $env:TAG *> $null
-          if ($LASTEXITCODE -eq 0) {
-            "Release $($env:TAG) already exists; replacing its download and notes."
-            # remove a loose exe left by older versions of this workflow
-            gh release delete-asset $env:TAG ChristmasTree.exe --yes 2>$null
-            gh release upload $env:TAG $zip --clobber
-            if ($LASTEXITCODE -ne 0) { throw "Uploading the zip failed" }
-            gh release edit $env:TAG --notes-file notes.md
-          } else {
-            gh release create $env:TAG $zip --target $env:REF --title "Desktop Christmas Tree $($env:TAG)" --notes-file notes.md
-          }
-          if ($LASTEXITCODE -ne 0) { throw "Publishing the release failed" }
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; replacing its downloads and notes."
+            for a in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
+              gh release delete-asset "$TAG" "$a" --yes
+            done
+            gh release upload "$TAG" dist/*.zip --clobber
+            gh release edit "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" dist/*.zip --target "$REF" --title "Desktop Christmas Tree $TAG" --notes-file notes.md
+          fi

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
-using System.Drawing.Drawing2D;
+using SkiaSharp;
 
 namespace ChristmasTree
 {
@@ -30,7 +29,7 @@ namespace ChristmasTree
     {
         public Vec P;
         public double Radius;
-        public Color Color;
+        public SKColor Color;
         public SpriteKind Kind;
         public bool Cap;
         public double Phase, Speed;
@@ -38,8 +37,8 @@ namespace ChristmasTree
 
     sealed class Flake { public double X, Y, Speed, Size, Phase; }
 
-    /// <summary>A tiny flat-shaded software 3D renderer for the tree, drawn with GDI+.</summary>
-    sealed partial class TreeRenderer
+    /// <summary>A small software 3D renderer for the tree, drawn with SkiaSharp.</summary>
+    sealed partial class TreeRenderer : IDisposable
     {
         // lists the Build* methods currently add to
         List<Face> faces = new List<Face>();
@@ -47,16 +46,16 @@ namespace ChristmasTree
         // finished scenes for each style
         readonly List<Face> lowFaces, realFaces;
         readonly List<Sprite> lowSprites, realSprites;
+        readonly List<Flake> flakes = new List<Flake>();
+        readonly Random rnd = new Random(12);
 
-        /// <summary>True = realistic fir with needles; false = the original low-poly tree.</summary>
+        /// <summary>True = realistic fir with needles; false = the classic low-poly tree.</summary>
         public bool Realistic = true;
-        /// <summary>0 = multicolor, 1 = color-changing, 2 = warm white, 3 = white.</summary>
+        /// <summary>0 = multicolor, 1 = rainbow, 2 = warm white, 3 = white.</summary>
         public int LightMode;
         /// <summary>0 = steady (no flashing), 1 = gentle glow, 2 = twinkle.</summary>
         public int LightEffect = 2;
         public bool LightsAnimate { get { return LightMode == 1 || LightEffect != 0; } }
-        readonly List<Flake> flakes = new List<Flake>();
-        readonly Random rnd = new Random(12);
 
         // camera
         static readonly Vec Eye = new Vec(0, 2.5, 7.8);
@@ -96,27 +95,23 @@ namespace ChristmasTree
             BuildPresents();
             BuildStar();
             realFaces = faces; realSprites = sprites;
+
             for (int i = 0; i < 70; i++)
                 flakes.Add(new Flake { X = rnd.NextDouble(), Y = rnd.NextDouble(), Speed = 0.04 + rnd.NextDouble() * 0.07, Size = 1 + rnd.NextDouble() * 2.2, Phase = rnd.NextDouble() * 6.28 });
         }
 
         // ---------------- scene construction ----------------
         static Vec P(double x, double y, double z) { return new Vec(x, y, z); }
-
-        static Color Hex(string h)
-        {
-            h = h.TrimStart('#');
-            return Color.FromArgb(Convert.ToInt32(h.Substring(0, 2), 16), Convert.ToInt32(h.Substring(2, 2), 16), Convert.ToInt32(h.Substring(4, 2), 16));
-        }
+        static SKColor Hex(string h) { return SKColor.Parse(h); }
 
         void Tri(Vec a, Vec b, Vec c, Vec reference, string hex, double spec = 0, string emissive = null)
         {
             Vec n = Vec.Cross(b - a, c - a).Norm();
             Vec centroid = (a + b + c) * (1.0 / 3);
             if (Vec.Dot(n, centroid - reference) < 0) { var t = b; b = c; c = t; n = n * -1; }
-            Color col = Hex(hex);
-            var f = new Face { A = a, B = b, C = c, N = n, R = col.R / 255.0, G = col.G / 255.0, B_ = col.B / 255.0, Spec = spec };
-            if (emissive != null) { Color e = Hex(emissive); f.ER = e.R / 255.0; f.EG = e.G / 255.0; f.EB = e.B / 255.0; }
+            SKColor col = Hex(hex);
+            var f = new Face { A = a, B = b, C = c, N = n, R = col.Red / 255.0, G = col.Green / 255.0, B_ = col.Blue / 255.0, Spec = spec };
+            if (emissive != null) { SKColor e = Hex(emissive); f.ER = e.Red / 255.0; f.EG = e.Green / 255.0; f.EB = e.Blue / 255.0; }
             faces.Add(f);
         }
 
@@ -296,7 +291,7 @@ namespace ChristmasTree
                 Tri(front, pts[i], pts[(i + 1) % 10], center, "#FFC928", 0.35, "#6A4A00");
                 Tri(back, pts[i], pts[(i + 1) % 10], center, "#FFC928", 0.35, "#6A4A00");
             }
-            sprites.Add(new Sprite { P = center, Radius = 0.55, Color = Color.FromArgb(255, 220, 110), Kind = SpriteKind.StarGlow, Speed = 1.3 });
+            sprites.Add(new Sprite { P = center, Radius = 0.55, Color = new SKColor(255, 220, 110), Kind = SpriteKind.StarGlow, Speed = 1.3 });
         }
 
         // ---------------- rendering ----------------
@@ -305,41 +300,38 @@ namespace ChristmasTree
             public double Depth;
             public Face Face;
             public Sprite Sprite;
-            public PointF P0, P1, P2;
-            public Color Col;
+            public SKPoint P0, P1, P2;
+            public SKColor Col;
             public float Radius;
-            public Bitmap Img;
+            public SKImage Img;
         }
 
-        readonly List<Item> items = new List<Item>(1024);
-        readonly SolidBrush brush = new SolidBrush(Color.Black);
-        readonly Pen pen = new Pen(Color.Black, 1.0f) { LineJoin = LineJoin.Round };
-        readonly PointF[] tri = new PointF[3];
+        readonly List<Item> items = new List<Item>(8192);
+        readonly SKPaint fill = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill };
+        // faces are drawn filled and outlined in the same color, which hides anti-aliasing seams between them
+        readonly SKPaint facePaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.StrokeAndFill, StrokeWidth = 1f, StrokeJoin = SKStrokeJoin.Round };
+        readonly SKPaint line = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1f };
+        readonly SKPath triPath = new SKPath();
 
-        static int Clamp255(double v) { return v <= 0 ? 0 : v >= 1 ? 255 : (int)(v * 255 + 0.5); }
+        static byte Clamp255(double v) { return (byte)(v <= 0 ? 0 : v >= 1 ? 255 : (int)(v * 255 + 0.5)); }
 
         /// <param name="angleDeg">Tree rotation around its vertical axis.</param>
-        /// <param name="time">Seconds, drives twinkle and snow.</param>
-        public void Render(Graphics g, int w, int h, double angleDeg, double time, bool snow)
+        /// <param name="time">Seconds, drives the lights and snow.</param>
+        public void Render(SKCanvas g, int w, int h, double angleDeg, double time, bool snow)
         {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            g.CompositingQuality = CompositingQuality.HighSpeed;
-
             double ang = angleDeg * Math.PI / 180, ca = Math.Cos(ang), sa = Math.Sin(ang);
             double cp = Math.Cos(Pitch), sp = Math.Sin(Pitch);
             double focal = (w / 2.0) / Math.Tan(FovDeg / 2 * Math.PI / 180);
             double cx = w / 2.0, cy = h / 2.0;
 
-            Func<Vec, PointF> project = null;
             double lastDepth = 0;
-            project = v =>
+            Func<Vec, SKPoint> project = v =>
             {
                 Vec d = v - Eye;
                 double y = d.Y * cp - d.Z * sp, z = d.Y * sp + d.Z * cp;
                 double depth = -z;
                 lastDepth = depth;
-                return new PointF((float)(cx + focal * d.X / depth), (float)(cy - focal * y / depth));
+                return new SKPoint((float)(cx + focal * d.X / depth), (float)(cy - focal * y / depth));
             };
 
             items.Clear();
@@ -366,7 +358,7 @@ namespace ChristmasTree
                 double gg = f.G * (Ambient[1] + kd * KeyCol[1] + fd * FillCol[1]) + spec + f.EG;
                 double bb = f.B_ * (Ambient[2] + kd * KeyCol[2] + fd * FillCol[2]) + spec + f.EB;
 
-                var it = new Item { Face = f, Col = Color.FromArgb(Clamp255(r), Clamp255(gg), Clamp255(bb)) };
+                var it = new Item { Face = f, Col = new SKColor(Clamp255(r), Clamp255(gg), Clamp255(bb)) };
                 it.P0 = project(a); double d0 = lastDepth;
                 it.P1 = project(b); double d1 = lastDepth;
                 it.P2 = project(c); double d2 = lastDepth;
@@ -391,13 +383,13 @@ namespace ChristmasTree
             foreach (var it in items)
             {
                 if (it.Img != null)
-                    g.DrawImageUnscaled(it.Img, (int)(it.P0.X - it.Img.Width / 2), (int)(it.P0.Y - it.Img.Height / 2));
+                    g.DrawImage(it.Img, (int)(it.P0.X - it.Img.Width / 2), (int)(it.P0.Y - it.Img.Height / 2));
                 else if (it.Face != null)
                 {
-                    tri[0] = it.P0; tri[1] = it.P1; tri[2] = it.P2;
-                    brush.Color = it.Col; pen.Color = it.Col;
-                    g.FillPolygon(brush, tri);
-                    g.DrawPolygon(pen, tri); // hides anti-aliasing seams between faces
+                    triPath.Rewind();
+                    triPath.MoveTo(it.P0); triPath.LineTo(it.P1); triPath.LineTo(it.P2); triPath.Close();
+                    facePaint.Color = it.Col;
+                    g.DrawPath(triPath, facePaint);
                 }
                 else DrawSprite(g, it, time);
             }
@@ -405,7 +397,18 @@ namespace ChristmasTree
             if (snow) DrawSnow(g, w, h, time);
         }
 
-        void DrawSprite(Graphics g, Item it, double time)
+        SKColor LightColor(Sprite s, double time)
+        {
+            switch (LightMode)
+            {
+                case 1: return Hsv(time * 0.12 + s.P.Y * 0.16 + s.Phase * 0.02, 0.85); // rainbow wave rising up the tree
+                case 2: return new SKColor(255, 205, 125);
+                case 3: return new SKColor(235, 242, 255);
+                default: return s.Color;
+            }
+        }
+
+        void DrawSprite(SKCanvas g, Item it, double time)
         {
             var s = it.Sprite;
             float r = Math.Max(it.Radius, 1.0f);
@@ -414,41 +417,28 @@ namespace ChristmasTree
             {
                 case SpriteKind.Ornament:
                 {
-                    var rect = new RectangleF(x - r, y - r, 2 * r, 2 * r);
-                    using (var path = new GraphicsPath())
+                    using (var shader = SKShader.CreateRadialGradient(new SKPoint(x - r * 0.35f, y - r * 0.4f), r * 1.55f,
+                        new[] { Mix(s.Color, SKColors.White, 0.45), s.Color, Mix(s.Color, SKColors.Black, 0.5) }, new[] { 0f, 0.45f, 1f }, SKShaderTileMode.Clamp))
                     {
-                        path.AddEllipse(rect);
-                        using (var pg = new PathGradientBrush(path))
-                        {
-                            pg.CenterPoint = new PointF(x - r * 0.35f, y - r * 0.4f);
-                            pg.CenterColor = Mix(s.Color, Color.White, 0.45);
-                            pg.SurroundColors = new[] { Mix(s.Color, Color.Black, 0.45) };
-                            g.FillEllipse(pg, rect);
-                        }
+                        fill.Shader = shader;
+                        g.DrawCircle(x, y, r, fill);
+                        fill.Shader = null;
                     }
-                    float hr = r * 0.28f;
-                    brush.Color = Color.FromArgb(200, 255, 255, 255);
-                    g.FillEllipse(brush, x - r * 0.45f - hr, y - r * 0.45f - hr, hr * 2, hr * 2);
+                    fill.Color = new SKColor(255, 255, 255, 200);
+                    g.DrawCircle(x - r * 0.45f, y - r * 0.45f, r * 0.28f, fill);
                     if (s.Cap && r > 2.5f)
                     {
                         // little metal cap and hook
-                        brush.Color = Color.FromArgb(255, 200, 170, 90);
-                        g.FillRectangle(brush, x - r * 0.28f, y - r * 1.12f, r * 0.56f, r * 0.26f);
-                        pen.Color = Color.FromArgb(160, 210, 200, 170);
-                        g.DrawLine(pen, x, y - r * 1.12f, x, y - r * 1.5f);
+                        fill.Color = new SKColor(200, 170, 90);
+                        g.DrawRect(x - r * 0.28f, y - r * 1.12f, r * 0.56f, r * 0.26f, fill);
+                        line.Color = new SKColor(210, 200, 170, 160);
+                        g.DrawLine(x, y - r * 1.12f, x, y - r * 1.5f, line);
                     }
                     break;
                 }
                 case SpriteKind.Bulb:
                 {
-                    Color lc;
-                    switch (LightMode)
-                    {
-                        case 1: lc = Hsv(time * 0.12 + s.P.Y * 0.16 + s.Phase * 0.02, 0.85); break; // rainbow wave rising up the tree
-                        case 2: lc = Color.FromArgb(255, 205, 125); break;
-                        case 3: lc = Color.FromArgb(235, 242, 255); break;
-                        default: lc = s.Color; break;
-                    }
+                    SKColor lc = LightColor(s, time);
                     double b;
                     if (LightEffect == 2)        // twinkle
                     {
@@ -459,39 +449,33 @@ namespace ChristmasTree
                         b = 0.8 + 0.2 * Math.Sin(time * (0.5 + s.Speed * 0.08) + s.Phase);
                     else b = 1.0;                // steady
                     float hr = r * 3.4f;
-                    using (var path = new GraphicsPath())
+                    using (var shader = SKShader.CreateRadialGradient(new SKPoint(x, y), hr,
+                        new[] { lc.WithAlpha((byte)(200 * b)), lc.WithAlpha(0) }, null, SKShaderTileMode.Clamp))
                     {
-                        path.AddEllipse(x - hr, y - hr, hr * 2, hr * 2);
-                        using (var pg = new PathGradientBrush(path))
-                        {
-                            pg.CenterColor = Color.FromArgb((int)(200 * b), lc);
-                            pg.SurroundColors = new[] { Color.FromArgb(0, lc) };
-                            g.FillPath(pg, path);
-                        }
+                        fill.Shader = shader;
+                        g.DrawCircle(x, y, hr, fill);
+                        fill.Shader = null;
                     }
-                    brush.Color = Mix(Color.FromArgb(40, 30, 30), Mix(lc, Color.White, 0.35), b);
-                    g.FillEllipse(brush, x - r, y - r, 2 * r, 2 * r);
+                    fill.Color = Mix(new SKColor(40, 30, 30), Mix(lc, SKColors.White, 0.35), b);
+                    g.DrawCircle(x, y, r, fill);
                     break;
                 }
                 case SpriteKind.StarGlow:
                 {
                     double b = LightEffect == 0 ? 0.9 : 0.75 + 0.25 * Math.Sin(time * s.Speed);
-                    using (var path = new GraphicsPath())
+                    using (var shader = SKShader.CreateRadialGradient(new SKPoint(x, y), r,
+                        new[] { s.Color.WithAlpha((byte)(120 * b)), s.Color.WithAlpha(0) }, null, SKShaderTileMode.Clamp))
                     {
-                        path.AddEllipse(x - r, y - r, 2 * r, 2 * r);
-                        using (var pg = new PathGradientBrush(path))
-                        {
-                            pg.CenterColor = Color.FromArgb((int)(120 * b), s.Color);
-                            pg.SurroundColors = new[] { Color.FromArgb(0, s.Color) };
-                            g.FillPath(pg, path);
-                        }
+                        fill.Shader = shader;
+                        g.DrawCircle(x, y, r, fill);
+                        fill.Shader = null;
                     }
                     break;
                 }
             }
         }
 
-        void DrawSnow(Graphics g, int w, int h, double time)
+        void DrawSnow(SKCanvas g, int w, int h, double time)
         {
             foreach (var f in flakes)
             {
@@ -500,12 +484,12 @@ namespace ChristmasTree
                 // fade in at the top and out at the bottom so the snow has no hard edges
                 double fade = Math.Min(1, Math.Min(y / 0.12, (1 - y) / 0.12));
                 float size = (float)(f.Size * w / 260.0);
-                brush.Color = Color.FromArgb((int)(220 * fade), 255, 255, 255);
-                g.FillEllipse(brush, (float)(x * w) - size / 2, (float)(y * h) - size / 2, size, size);
+                fill.Color = new SKColor(255, 255, 255, (byte)(220 * fade));
+                g.DrawCircle((float)(x * w), (float)(y * h), size / 2, fill);
             }
         }
 
-        static Color Hsv(double h, double sat)
+        static SKColor Hsv(double h, double sat)
         {
             h = (h % 1 + 1) % 1 * 6;
             int i = (int)h; double f = h - i;
@@ -520,16 +504,22 @@ namespace ChristmasTree
                 case 4: r = t; g = p; b = 1; break;
                 default: r = 1; g = p; b = q; break;
             }
-            return Color.FromArgb((int)(r * 255), (int)(g * 255), (int)(b * 255));
+            return new SKColor((byte)(r * 255), (byte)(g * 255), (byte)(b * 255));
         }
 
-        static Color Mix(Color a, Color b, double t)
+        static SKColor Mix(SKColor a, SKColor b, double t)
         {
             t = Math.Max(0, Math.Min(1, t));
-            return Color.FromArgb(
-                (int)(a.R + (b.R - a.R) * t),
-                (int)(a.G + (b.G - a.G) * t),
-                (int)(a.B + (b.B - a.B) * t));
+            return new SKColor(
+                (byte)(a.Red + (b.Red - a.Red) * t),
+                (byte)(a.Green + (b.Green - a.Green) * t),
+                (byte)(a.Blue + (b.Blue - a.Blue) * t));
+        }
+
+        public void Dispose()
+        {
+            ClearTuftCache();
+            fill.Dispose(); facePaint.Dispose(); line.Dispose(); triPath.Dispose();
         }
     }
 }

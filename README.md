@@ -1,55 +1,78 @@
 # Desktop Christmas Tree
 
-A spinning 3D Christmas tree that sits on your Windows 10/11 desktop, right on the wallpaper and behind your open windows, with a system-tray icon for its settings.
+A spinning 3D Christmas tree that sits on your desktop (Windows, macOS or Linux), right on the wallpaper and behind your open windows, with a tray or menu-bar icon for its settings.
 
 ![Realistic tree](docs/realistic.png)
 
 ## Features
 
 - **Two tree styles:** a realistic fir (thousands of needle tufts, drooping branches, glossy ornaments) or the classic low-poly tree.
-- **Lives on the desktop:** stays behind program windows and remains visible with *Show desktop* (Win+D). It never takes focus, so clicking it won't bring it in front of your programs. *Always on top* is available if you prefer.
+- **Lives on the desktop:** stays behind program windows and never takes focus when you click it. *Always on top* is available if you prefer.
 - **Lights:** Multicolor, Rainbow (a color wave that moves up the tree), Warm white, or White, with a *Light effect* of Steady (no flashing), Gentle glow, or Twinkle.
 - **Spin:** Off, Slow, Normal, or Fast.
 - **Extras:** falling snow, presents under the tree, a glowing star.
 - **Sizes:** Small, Medium, Large, Huge. Drag the tree anywhere, or use *Move to corner* to send it to any corner of the current monitor.
-- **Start with Windows** option. Your position and settings are remembered.
-- **Lightweight:** one small .exe and no installer. It uses the .NET Framework already built into Windows, adjusts its frame rate to your PC, and stops redrawing completely when nothing is animating.
+- **Start with Windows / at login.** Your position and settings are remembered.
+- **Light on resources:** it adjusts its frame rate to your computer and stops redrawing completely when nothing is animating.
 
-| Styles | Light colors |
+| Styles | macOS |
 |---|---|
-| ![Styles](docs/styles.png) | ![Rainbow and white lights](docs/lights.png) |
+| ![Styles](docs/styles.png) | ![On a Mac desktop](docs/macos.png) |
 
-## Install and use
+## Download and run
 
-1. Download `ChristmasTree-<version>.zip` from [Releases](../../releases), or build the exe yourself (see below).
-2. Unzip it somewhere permanent and double-click `ChristmasTree.exe`. Windows SmartScreen may warn you because the exe isn't code-signed: choose *More info → Run anyway*.
-3. The tree appears in the bottom-right corner and a tree icon appears in the system tray.
+Get the zip for your system from [Releases](../../releases). There's nothing to install, and you don't need .NET.
+
+| System | Download | How to run |
+|---|---|---|
+| Windows 10 / 11 | `…-windows-x64.zip` | Unzip and run `ChristmasTree.exe`. If SmartScreen warns you (the app isn't code-signed), choose *More info → Run anyway*. |
+| macOS 12+ (Apple Silicon) | `…-macos-apple-silicon.zip` | Unzip and drag **Christmas Tree** to Applications. The first time, right-click it and choose **Open**, then **Open** again (the app isn't notarized by Apple). |
+| macOS 12+ (Intel) | `…-macos-intel.zip` | Same as above. |
+| Linux x64 / ARM64 | `…-linux-x64.zip` / `…-linux-arm64.zip` | Unzip and run `./ChristmasTree`. A `.desktop` file and icon are included if you want a menu entry. |
 
 | Action | What it does |
 |---|---|
 | Drag the tree | Move it |
-| Right-click the tree or the tray icon | Open the menu |
-| Left-click the tray icon | Show or hide the tree |
-| Launch the exe again | Bring the tree back if it's hidden (only one copy ever runs) |
+| Right-click the tree, or click the tray / menu-bar icon | Open the menu |
+| Left-click the tray icon (Windows) | Show or hide the tree |
+| Launch the app again | Bring the tree back if it's hidden (only one copy ever runs) |
 
-Settings are stored in `HKCU\Software\DesktopChristmasTree`. *Start with Windows* adds an entry under `HKCU\...\CurrentVersion\Run`, which you can remove from the same menu.
+### Platform notes
+
+- **Windows:** the tree is a per-pixel-transparent window owned by the desktop, so clicks pass through everything except the tree itself. It stays visible with *Show desktop* (Win+D).
+- **macOS:** the tree sits just above the desktop icons and below every app window, on all Spaces. The app has no Dock icon; its tree icon is in the menu bar.
+- **Linux:** the tree asks the window manager to keep it below other windows and on every workspace. Transparency needs a compositing desktop, which modern GNOME, KDE, Cinnamon and Xfce all are. The tray icon needs system-tray support; on GNOME, that's the *AppIndicator* extension (Ubuntu includes it). Under Wayland the app runs through XWayland.
+
+Settings are stored in `settings.json` in `%APPDATA%\DesktopChristmasTree` (Windows), `~/Library/Application Support/DesktopChristmasTree` (macOS), or `~/.config/DesktopChristmasTree` (Linux). On Windows, settings from version 1.x are imported automatically.
 
 ## Build
 
-**On Windows**, no tools needed: run `build.bat`. It uses the `csc.exe` that comes with the .NET Framework 4.x and writes `ChristmasTree.exe` next to the script.
+You need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
 
-**On Linux/macOS**, with Mono (`mono-devel`): run `./build.sh`.
+```bash
+dotnet run --project src                      # run it
+scripts/package.sh win-x64                    # or linux-x64, linux-arm64, osx-arm64, osx-x64 (macOS builds need a Mac)
+```
 
-The code is plain C# 5 with WinForms and GDI+. There's no WPF, DirectX, or NuGet dependency.
+`scripts/package.sh` writes a ready-to-ship zip to `dist/`. On Windows, run it from Git Bash.
 
-**Releases are built by GitHub Actions** (`.github/workflows/release.yml`): on the Actions tab, open *Build release* → *Run workflow* and enter a tag such as `v1.5.0`. Pushing a `v*` tag does the same. The workflow builds the exe on Windows with `build.bat` zips it with the license, and publishes the zip as a release, using the notes in `.github/release-notes.md`.
+**Continuous integration:** `.github/workflows/build.yml` builds every platform on each push and pull request. It launches the app on Windows, macOS and Linux runners and prints the app's log and a screenshot.
+
+**Releases:** on the Actions tab, open *Build release* → *Run workflow* and enter a tag such as `v2.1.0`. Pushing a `v*` tag does the same. The workflow builds all five zips and publishes them as one release, using the notes in `.github/release-notes.md`.
 
 ## How it works
 
-- `src/Program.cs`: tray icon, menu, settings, and the tree window. The window is a borderless *layered* window with per-pixel alpha (`UpdateLayeredWindow`), so only the tree is drawn and clicks pass through the transparent parts. It is owned by the shell's desktop window, which keeps it directly above the wallpaper and below normal windows.
-- `src/Renderer.cs`: a small software 3D renderer: flat-shaded triangles, billboarded sprites for ornaments and lights, painter's-algorithm depth sorting, and two directional lights. It also holds the low-poly tree.
-- `src/RealTree.cs`: the realistic fir: branch whorls built from about 6,000 needle tufts, with pre-rendered and cached needle sprites shaded by light and depth.
-- `src/Diag.cs`: diagnostics. The app writes `ChristmasTree.log` next to the exe (or to `%LOCALAPPDATA%\DesktopChristmasTree` if that folder isn't writable). The log covers show/hide events, menu activity, window messages, a periodic check of what is on screen at the tree's position, and frame timing. Open it with *Open diagnostics log* in the menu.
+The app is built on [Avalonia](https://avaloniaui.net/) (cross-platform .NET UI) and [SkiaSharp](https://github.com/mono/SkiaSharp).
+
+- `src/App.cs`: tray icon, menu (shared by the tray and the right-click menu), and settings.
+- `src/TreeWindow.cs`: the borderless, transparent tree window and its frame loop.
+- `src/Renderer.cs`: a small software 3D renderer drawn with SkiaSharp: flat-shaded triangles, sprites for ornaments and lights, painter's-algorithm depth sorting, and two directional lights. It also holds the low-poly tree.
+- `src/RealTree.cs`: the realistic fir: branch whorls made of about 6,000 needle tufts, with cached needle sprites shaded by light and depth.
+- `src/Platform/`: one file per system for the desktop layer.
+  - `Win32Layer.cs`: a layered window updated with `UpdateLayeredWindow`, owned by the desktop window, that never activates.
+  - `MacLayer.cs`: sets the NSWindow level and Spaces behavior.
+  - `X11Layer.cs`: sets the EWMH `_NET_WM_STATE` hints *below* and *sticky*.
+- `src/Settings.cs`, `src/Autostart.cs`, `src/Log.cs`: settings, start at login (the Run registry key on Windows, a LaunchAgent on macOS, an XDG autostart entry on Linux), and the diagnostic log.
 
 ## License
 

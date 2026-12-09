@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>ChristmasTree</AssemblyName>
+    <RootNamespace>ChristmasTree</RootNamespace>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+    <ApplicationIcon>Assets/tree.ico</ApplicationIcon>
+    <Product>Desktop Christmas Tree</Product>
+    <AssemblyTitle>Desktop Christmas Tree</AssemblyTitle>
+    <Description>A spinning 3D Christmas tree for your desktop</Description>
+    <Version>2.0.0</Version>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.2.3" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.2.3" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets/tree.png" LogicalName="tree.png" />
+  </ItemGroup>
+</Project>
