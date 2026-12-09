@@ -114,11 +114,14 @@ namespace ChristmasTree
         sealed class CheckEntry : Entry { public Func<bool> Get; public Action<bool> Set; }
         sealed class ChoiceEntry : Entry { public string[] Options; public Func<int> Get; public Action<int> Set; }
         sealed class SeparatorEntry : Entry { }
+        sealed class LabelEntry : Entry { }   // greyed-out text, not clickable
 
         List<Entry> MenuModel()
         {
             return new List<Entry>
             {
+                new LabelEntry { Header = "Desktop Christmas Tree v" + Program.Version },
+                new SeparatorEntry(),
                 new CheckEntry { Header = "Show tree", Get = () => settings.Visible, Set = v => SetVisible(v, "menu: Show tree") },
                 new SeparatorEntry(),
                 new ChoiceEntry { Header = "Tree style", Options = new[] { "Realistic", "Low-poly (classic)" },
@@ -183,6 +186,7 @@ namespace ChristmasTree
         {
             if (e is SeparatorEntry) return new NativeMenuItemSeparator();
             var item = new NativeMenuItem(e.Header);
+            if (e is LabelEntry) { item.IsEnabled = false; return item; }
             if (e is ActionEntry a) item.Click += (s, ev) => a.Run();
             else if (e is CheckEntry c)
             {
@@ -211,6 +215,7 @@ namespace ChristmasTree
         {
             if (e is SeparatorEntry) return new Separator();
             var item = new MenuItem { Header = e.Header };
+            if (e is LabelEntry) { item.IsEnabled = false; return item; }
             if (e is ActionEntry a) item.Click += (s, ev) => a.Run();
             else if (e is CheckEntry c)
             {
