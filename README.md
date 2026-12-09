@@ -21,14 +21,15 @@ A spinning 3D Christmas tree that sits on your desktop (Windows, macOS or Linux)
 
 ## Download and run
 
-Get the zip for your system from [Releases](../../releases). There's nothing to install, and you don't need .NET.
+Get the installer for your system from [Releases](../../releases). You don't need .NET.
 
-| System | Download | How to run |
+| System | Installer | Notes |
 |---|---|---|
-| Windows 10 / 11 | `…-windows-x64.zip` | Unzip and run `ChristmasTree.exe`. If SmartScreen warns you (the app isn't code-signed), choose *More info → Run anyway*. |
-| macOS 12+ (Apple Silicon) | `…-macos-apple-silicon.zip` | Unzip and drag **Christmas Tree** to Applications. The first time, right-click it and choose **Open**, then **Open** again (the app isn't notarized by Apple). |
-| macOS 12+ (Intel) | `…-macos-intel.zip` | Same as above. |
-| Linux x64 / ARM64 | `…-linux-x64.zip` / `…-linux-arm64.zip` | Unzip and run `./ChristmasTree`. A `.desktop` file and icon are included if you want a menu entry. |
+| Windows 10 / 11 | `…-windows-x64-setup.exe` | Per-user install, so no admin rights are needed. Adds a Start menu entry, optional desktop shortcut and start at sign-in, and an uninstaller. If SmartScreen warns you (the app isn't code-signed), choose *More info → Run anyway*. |
+| macOS 12+ (Apple Silicon / Intel) | `…-macos-apple-silicon.dmg` / `…-macos-intel.dmg` | Drag **Christmas Tree** to Applications. The first time, right-click it and choose **Open**, then **Open** again (the app isn't notarized by Apple). |
+| Ubuntu / Debian / Mint (x64 / ARM64) | `christmas-tree_…_amd64.deb` / `…_arm64.deb` | Run `sudo apt install ./christmas-tree_…_amd64.deb`, or open it in your software installer. It appears in the app menu as *Desktop Christmas Tree*; from a terminal, run `christmas-tree`. |
+
+Prefer no installation? Each system also has a **portable zip** (`…-windows-x64.zip`, `…-macos-*.zip`, `…-linux-*.zip`): unzip it and run `ChristmasTree`.
 
 | Action | What it does |
 |---|---|
@@ -54,11 +55,11 @@ dotnet run --project src                      # run it
 scripts/package.sh win-x64                    # or linux-x64, linux-arm64, osx-arm64, osx-x64 (macOS builds need a Mac)
 ```
 
-`scripts/package.sh` writes a ready-to-ship zip to `dist/`. On Windows, run it from Git Bash.
+`scripts/package.sh` writes the portable zip and the installer to `dist/`: a Setup.exe made with [Inno Setup](https://jrsoftware.org/isinfo.php) (`packaging/windows/ChristmasTree.iss`), a .dmg, or a .deb. On Windows, run it from Git Bash.
 
-**Continuous integration:** `.github/workflows/build.yml` builds every platform on each push and pull request. It launches the app on Windows, macOS and Linux runners and prints the app's log and a screenshot.
+**Continuous integration:** `.github/workflows/build.yml` builds every platform on each push and pull request. It launches the app on Windows, macOS and Linux runners, prints the app's log and a screenshot, and installs and uninstalls each installer.
 
-**Releases:** on the Actions tab, open *Build release* → *Run workflow* and enter a tag such as `v2.1.0`. Pushing a `v*` tag does the same. The workflow builds all five zips and publishes them as one release, using the notes in `.github/release-notes.md`.
+**Releases:** on the Actions tab, open *Build release* → *Run workflow* and enter a tag such as `v2.1.0`. Pushing a `v*` tag does the same. The workflow builds the installers and zips for every platform and publishes them as one release, using the notes in `.github/release-notes.md`.
 
 ## How it works
 

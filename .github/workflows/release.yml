@@ -1,6 +1,6 @@
 name: Build release
 
-# Builds the app for Windows, macOS and Linux and publishes the zips as a GitHub release.
+# Builds the app for Windows, macOS and Linux and publishes the installers and zips as a GitHub release.
 #  - Actions tab -> "Build release" -> "Run workflow", enter a tag such as v2.0.0
 #  - or push a tag:  git tag v2.1.0 && git push origin v2.1.0
 on:
@@ -57,8 +57,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: zip-${{ matrix.rid }}
-          path: dist/*.zip
+          name: dist-${{ matrix.rid }}
+          path: dist/*
 
   publish:
     needs: build
@@ -85,7 +85,7 @@ jobs:
             cat .github/release-notes.md
             echo
             echo "### SHA-256 checksums"
-            (cd dist && for f in *.zip; do echo "- \`$f\`: \`$(sha256sum "$f" | cut -d' ' -f1)\`"; done)
+            (cd dist && for f in *; do echo "- \`$f\`: \`$(sha256sum "$f" | cut -d' ' -f1)\`"; done)
           } > notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -93,8 +93,8 @@ jobs:
             for a in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
               gh release delete-asset "$TAG" "$a" --yes
             done
-            gh release upload "$TAG" dist/*.zip --clobber
+            gh release upload "$TAG" dist/* --clobber
             gh release edit "$TAG" --notes-file notes.md
           else
-            gh release create "$TAG" dist/*.zip --target "$REF" --title "Desktop Christmas Tree $TAG" --notes-file notes.md
+            gh release create "$TAG" dist/* --target "$REF" --title "Desktop Christmas Tree $TAG" --notes-file notes.md
           fi
