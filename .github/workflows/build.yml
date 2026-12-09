@@ -65,7 +65,7 @@ jobs:
           # start "always on top" so the screenshot shows the tree above the runner's console window
           $cfg = Join-Path $env:APPDATA "DesktopChristmasTree"
           New-Item -ItemType Directory -Force $cfg | Out-Null
-          '{ "Topmost": true, "Snow": true, "Sound": 1, "Size": 3 }' | Set-Content (Join-Path $cfg "settings.json")
+          '{ "Topmost": true, "Snow": true, "Sound": 2, "Size": 3 }' | Set-Content (Join-Path $cfg "settings.json")
           $p = Start-Process $exe -PassThru
           Start-Sleep 12
           try {
@@ -103,7 +103,7 @@ jobs:
         continue-on-error: true
         shell: bash
         run: |
-          mkdir -p ~/Library/Application\ Support/DesktopChristmasTree && echo '{ "Sound": 1 }' > ~/Library/Application\ Support/DesktopChristmasTree/settings.json
+          mkdir -p ~/Library/Application\ Support/DesktopChristmasTree && echo '{ "Sound": 2 }' > ~/Library/Application\ Support/DesktopChristmasTree/settings.json
           "out/osx-arm64/Christmas Tree.app/Contents/MacOS/ChristmasTree" & PID=$!
           sleep 12
           screencapture -x shot-full.png || true
