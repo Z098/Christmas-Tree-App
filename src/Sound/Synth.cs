@@ -133,9 +133,10 @@ namespace ChristmasTree
 
         public static readonly BellTone[] BellTones =
         {
-            // Sleigh bells as played in Christmas music: many tiny bells, a dense, bright, quick shimmer.
+            // Sleigh bells as played in Christmas music: many tiny, bright bells. Each shake's clinks are
+            // spread out a little, so every jingle rings out as a short "ch-ch-ching".
             new BellTone { Name = "Jingle stick", Count = 30, F0Lo = 4500, F0Hi = 8000, DecayLo = 0.035, DecayHi = 0.08,
-                           HitsMin = 3, HitsMax = 6, GapLo = 0.007, GapHi = 0.016, Spread = 0.04, Rattle = 0.35, Cutoff = 14000, Share = 0.55, Attack = 0.0006 },
+                           HitsMin = 4, HitsMax = 8, GapLo = 0.018, GapHi = 0.04, Spread = 0.09, Rattle = 0.28, Cutoff = 14000, Share = 0.55, Attack = 0.0006 },
         };
 
         /// <summary>One small bell on the strap: a few inharmonic ringing modes.</summary>
@@ -240,13 +241,16 @@ namespace ChristmasTree
         /// between them. Small human variations in timing and strength keep it from sounding mechanical.
         /// Returns interleaved stereo samples at BellRate.
         /// </summary>
+        /// <summary>Seconds per shake, and how loud the lighter back-stroke is (0 = none).</summary>
+        public static double BellBeat = 0.5, BellBackStroke = 1.0;   // about 120 shakes a minute
+
         public static float[] SleighBells(BellTone tone = null)
         {
             tone = tone ?? BellTones[0];
             currentTone = tone; currentAttack = tone.Attack;
             var rnd = new Random(11);
             var bells = MakeBells(rnd, tone);
-            const double beat = 0.555;         // about 108 beats a minute
+            double beat = BellBeat;
             const int phrase = 16, rest = 2;   // beats
             int phrases = 5;
             double length = phrases * (phrase + rest) * beat + 0.6;
@@ -262,7 +266,8 @@ namespace ChristmasTree
                     // down-stroke: the full jingle
                     Shake(lr, at + gauss() * 0.006, bells, 0.6 * accent, rnd, 0.9, 0.12, 0, 1, 1);
                     // up-stroke: lighter, a little before the half beat
-                    Shake(lr, at + b * (0.48 + gauss() * 0.01), bells, 0.32 * (0.85 + 0.3 * rnd.NextDouble()), rnd, 0.55, 0.08, 0, 0.95, 1);
+                    if (BellBackStroke > 0)
+                        Shake(lr, at + b * (0.48 + gauss() * 0.01), bells, 0.32 * BellBackStroke * (0.85 + 0.3 * rnd.NextDouble()), rnd, 0.55, 0.08, 0, 0.95, 1);
                     at += b;
                     drift = Math.Max(0.98, Math.Min(1.02, drift + gauss() * 0.003));   // the tempo wavers very slightly
                 }
