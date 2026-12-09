@@ -21,7 +21,7 @@ namespace ChristmasTree
         static readonly int[] SizeMenuOrder = { 4, 0, 1, 2, 3 };
         // Each size is a share of the screen's usable height (Huge fills it); the width keeps the tree's shape.
         static readonly double[] SizeShare = { 0.25, 0.35, 0.50, 1.00, 0.15 };
-        const double TreeAspect = 260.0 / 360.0;
+        const double TreeAspect = 0.77;   // matches the scene (snow base and tree), so the tree fills the window's height
         static readonly string[] SpinNames = { "Off", "Slow", "Normal", "Fast" };
         static readonly double[] SpinSpeeds = { 0, 7, 15, 36 };
         static readonly string[] LightNames = { "Multicolor", "Rainbow", "Warm white", "White" };

@@ -60,7 +60,35 @@ namespace ChristmasTree
         // camera
         static readonly Vec Eye = new Vec(0, 2.5, 7.8);
         static readonly double Pitch = Math.Atan2(0.75, 7.8);
-        const double FovDeg = 33;
+
+        /// <summary>
+        /// The scene's bounds as seen by the camera, in projected units (x/depth, y/depth):
+        /// minX, maxX, minY, maxY. Covers the snow base at every rotation and the top of the star.
+        /// </summary>
+        static readonly double[] Extent = ComputeExtent();
+
+        static double[] ComputeExtent()
+        {
+            double cp = Math.Cos(Pitch), sp = Math.Sin(Pitch);
+            var pts = new List<Vec>();
+            for (int i = 0; i < 72; i++)
+            {
+                double a = 2 * Math.PI * i / 72;
+                pts.Add(new Vec(1.84 * Math.Cos(a), -0.09, 1.84 * Math.Sin(a)));   // rim of the snow
+                pts.Add(new Vec(1.60 * Math.Cos(a), 0.45, 1.60 * Math.Sin(a)));    // widest branch tips
+            }
+            pts.Add(new Vec(0, 3.98, 0));                                            // star tip
+            double[] e = { double.MaxValue, double.MinValue, double.MaxValue, double.MinValue };
+            foreach (var v in pts)
+            {
+                Vec d = v - Eye;
+                double y = d.Y * cp - d.Z * sp, depth = -(d.Y * sp + d.Z * cp);
+                double px = d.X / depth, py = y / depth;
+                e[0] = Math.Min(e[0], px); e[1] = Math.Max(e[1], px);
+                e[2] = Math.Min(e[2], py); e[3] = Math.Max(e[3], py);
+            }
+            return e;
+        }
 
         // lights (direction the light travels, color)
         static readonly Vec KeyDir = new Vec(-0.6, -0.5, -1).Norm();
@@ -321,8 +349,11 @@ namespace ChristmasTree
         {
             double ang = angleDeg * Math.PI / 180, ca = Math.Cos(ang), sa = Math.Sin(ang);
             double cp = Math.Cos(Pitch), sp = Math.Sin(Pitch);
-            double focal = (w / 2.0) / Math.Tan(FovDeg / 2 * Math.PI / 180);
-            double cx = w / 2.0, cy = h / 2.0;
+            // Zoom so the whole scene (snow base to star tip) fills the window with a small margin.
+            const double margin = 0.03;
+            double focal = Math.Min(w * (1 - 2 * margin) / (Extent[1] - Extent[0]), h * (1 - 2 * margin) / (Extent[3] - Extent[2]));
+            double cx = w / 2.0 - focal * (Extent[0] + Extent[1]) / 2;
+            double cy = h / 2.0 + focal * (Extent[2] + Extent[3]) / 2;
 
             double lastDepth = 0;
             Func<Vec, SKPoint> project = v =>
