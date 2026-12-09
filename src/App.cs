@@ -26,6 +26,7 @@ namespace ChristmasTree
         Settings settings;
         TreeWindow tree;
         TrayIcon tray;
+        readonly SoundPlayer sound = new SoundPlayer();
         readonly List<Action> refreshers = new List<Action>();
         readonly DispatcherTimer heartbeat = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         string lastBeat;
@@ -53,12 +54,14 @@ namespace ChristmasTree
                 tree.Position = new PixelPoint(settings.Left.Value, settings.Top.Value);
             else PlaceInCorner(0);
 
-            Log.W(string.Format("Settings: size={0} topmost={1} spin={2} lights={3} effect={4} snow={5} visible={6} realistic={7} pos={8},{9} autostart={10}",
+            Log.W(string.Format("Settings: size={0} topmost={1} spin={2} lights={3} effect={4} snow={5} visible={6} realistic={7} pos={8},{9} autostart={10} sound={11} volume={12}",
                 SizeNames[settings.Size], settings.Topmost, SpinNames[settings.SpinSpeed], LightNames[settings.LightMode],
-                EffectNames[settings.LightEffect], settings.Snow, settings.Visible, settings.Realistic, settings.Left, settings.Top, Autostart.IsEnabled()));
+                EffectNames[settings.LightEffect], settings.Snow, settings.Visible, settings.Realistic, settings.Left, settings.Top, Autostart.IsEnabled(),
+                SoundPlayer.ModeNames[settings.Sound], SoundPlayer.VolumeNames[settings.Volume]));
 
             SetVisible(settings.Visible, "startup");
             SingleInstance.Listen(() => Dispatcher.UIThread.Post(() => SetVisible(true, "second launch")));
+            AppDomain.CurrentDomain.ProcessExit += (s, e) => sound.Stop();
             heartbeat.Tick += (s, e) => Heartbeat();
             heartbeat.Start();
 
@@ -72,6 +75,8 @@ namespace ChristmasTree
             settings.SpinSpeed = Clamp(settings.SpinSpeed, 0, 3);
             settings.LightMode = Clamp(settings.LightMode, 0, 3);
             settings.LightEffect = Clamp(settings.LightEffect, 0, 2);
+            settings.Sound = Clamp(settings.Sound, 0, SoundPlayer.ModeNames.Length - 1);
+            settings.Volume = Clamp(settings.Volume, 0, 2);
             tree.Renderer.Realistic = settings.Realistic;
             tree.Renderer.LightMode = settings.LightMode;
             tree.Renderer.LightEffect = settings.LightEffect;
@@ -123,6 +128,10 @@ namespace ChristmasTree
                 new CheckEntry { Header = "Always on top", Get = () => settings.Topmost,
                     Set = v => { settings.Topmost = v; tree.AlwaysOnTop = v; tree.ApplyLayer(); Log.W("Always on top -> " + v); } },
                 new CheckEntry { Header = "Falling snow", Get = () => settings.Snow, Set = v => { settings.Snow = v; tree.Snow = v; } },
+                new ChoiceEntry { Header = "Sound", Options = SoundPlayer.ModeNames,
+                    Get = () => settings.Sound, Set = i => { settings.Sound = i; UpdateSound(); } },
+                new ChoiceEntry { Header = "Volume", Options = SoundPlayer.VolumeNames,
+                    Get = () => settings.Volume, Set = i => { settings.Volume = i; UpdateSound(); } },
                 new ChoiceEntry { Header = "Move to corner", Options = CornerNames, Get = () => -1,
                     Set = i => { SetVisible(true, "menu: Move to " + CornerNames[i]); PlaceInCorner(i); SavePosition(); } },
                 new SeparatorEntry(),
@@ -232,9 +241,20 @@ namespace ChristmasTree
             Log.W("SetVisible(" + visible + ") because: " + why + "   [" + Log.Caller() + "]");
             settings.Visible = visible;
             if (visible) tree.ShowTree(); else tree.HideTree();
+            UpdateSound();
             foreach (var r in refreshers) r();
             settings.Save();
         }
+
+        /// <summary>Play the chosen sound while the tree is shown; silence when it's hidden or off.</summary>
+        void UpdateSound()
+        {
+            int mode = settings.Visible ? settings.Sound : 0;
+            if (mode == playingMode && settings.Volume == playingVolume) return;
+            playingMode = mode; playingVolume = settings.Volume;
+            if (mode == 0) sound.Stop(); else sound.Play(mode, settings.Volume);
+        }
+        int playingMode, playingVolume = -1;
 
         void SetSize(int idx)
         {
@@ -320,6 +340,7 @@ namespace ChristmasTree
             exiting = true;
             heartbeat.Stop();
             SavePosition();
+            sound.Dispose();
             if (tray != null) tray.IsVisible = false;
             tree.Close();
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime life) life.Shutdown();
