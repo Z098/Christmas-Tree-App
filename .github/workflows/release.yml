@@ -20,7 +20,17 @@ jobs:
   release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout can't fetch from repositories that use SHA-256 commit IDs (like this one),
+      # so clone with the GitHub CLI instead.
+      - name: Get the source
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref_name }}
+        run: |
+          gh repo clone $env:GITHUB_REPOSITORY . -- --depth 1 --branch $env:REF
+          if ($LASTEXITCODE -ne 0) { throw "Cloning the repository failed" }
+          git log -1 --oneline
 
       - name: Build ChristmasTree.exe
         shell: cmd
@@ -40,6 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+          REF: ${{ github.ref_name }}
         run: |
           if ($env:TAG -notmatch '^v\d+(\.\d+)*$') { throw "Tag '$($env:TAG)' should look like v1.4.0" }
           $hash = (Get-Content sha256.txt).Trim()
@@ -51,6 +62,6 @@ jobs:
             "Release $($env:TAG) already exists; replacing its exe."
             gh release upload $env:TAG ChristmasTree.exe --clobber
           } else {
-            gh release create $env:TAG ChristmasTree.exe --target $env:GITHUB_SHA --title "Desktop Christmas Tree $($env:TAG)" --notes-file notes.md
+            gh release create $env:TAG ChristmasTree.exe --target $env:REF --title "Desktop Christmas Tree $($env:TAG)" --notes-file notes.md
           }
           if ($LASTEXITCODE -ne 0) { throw "Publishing the release failed" }
