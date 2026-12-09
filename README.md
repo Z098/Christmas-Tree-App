@@ -27,10 +27,23 @@ Get the installer for your system from [Releases](../../releases). You don't nee
 | System | Installer | Notes |
 |---|---|---|
 | Windows 10 / 11 | `…-windows-x64-setup.exe` | Per-user install, so no admin rights are needed. Adds a Start menu entry, optional desktop shortcut and start at sign-in, and an uninstaller. If SmartScreen warns you (the app isn't code-signed), choose *More info → Run anyway*. |
-| macOS 12+ (Apple Silicon / Intel) | `…-macos-apple-silicon.dmg` / `…-macos-intel.dmg` | Drag **Christmas Tree** to Applications. The first time, right-click it and choose **Open**, then **Open** again (the app isn't notarized by Apple). |
+| macOS 12+ (Apple Silicon / Intel) | `…-macos-apple-silicon.dmg` / `…-macos-intel.dmg` | Drag **Christmas Tree** to Applications, then see [Opening it the first time on a Mac](#opening-it-the-first-time-on-a-mac). |
 | Ubuntu / Debian / Mint (x64 / ARM64) | `christmas-tree_…_amd64.deb` / `…_arm64.deb` | Run `sudo apt install ./christmas-tree_…_amd64.deb`, or open it in your software installer. It appears in the app menu as *Desktop Christmas Tree*; from a terminal, run `christmas-tree`. |
 
 Prefer no installation? Each system also has a **portable zip** (`…-windows-x64.zip`, `…-macos-*.zip`, `…-linux-*.zip`): unzip it and run `ChristmasTree`.
+
+### Opening it the first time on a Mac
+
+The app isn't notarized by Apple, so macOS blocks it the first time. You only need to do this once.
+
+**macOS 15 (Sequoia) and later:**
+1. Double-click **Christmas Tree** in Applications. macOS says it can't verify the app; click **Done**.
+2. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to *"Christmas Tree" was blocked*.
+3. Confirm with **Open Anyway** (and your password or Touch ID if asked).
+
+**macOS 12–14:** right-click **Christmas Tree** in Applications, choose **Open**, then **Open** again.
+
+**Any version, from Terminal:** `xattr -dr com.apple.quarantine "/Applications/Christmas Tree.app"`
 
 | Action | What it does |
 |---|---|

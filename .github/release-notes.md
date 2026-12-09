@@ -16,7 +16,12 @@ A spinning 3D Christmas tree that sits on your desktop, right on the wallpaper a
 Nothing else to install, and no .NET needed.
 
 - **Windows:** SmartScreen may warn you because the app isn't code-signed: choose *More info → Run anyway*.
-- **macOS:** the first time, right-click **Christmas Tree** in Applications and choose **Open**, then **Open** again, because the app isn't notarized by Apple. The tree icon appears in the menu bar.
+- **macOS:** the app isn't notarized by Apple, so the first time you open it:
+  - **macOS 15 (Sequoia) and later:** double-click it and click **Done** at the warning. Then open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
+  - **macOS 12–14:** right-click it in Applications and choose **Open**, then **Open** again.
+  - Or, in Terminal: `xattr -dr com.apple.quarantine "/Applications/Christmas Tree.app"`
+
+  The tree icon appears in the menu bar.
 - **Linux:** the tray icon needs a desktop with system-tray support. On GNOME, that means the *AppIndicator* extension (Ubuntu includes it).
 
 ### Features
