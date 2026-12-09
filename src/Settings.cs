@@ -18,7 +18,7 @@ namespace ChristmasTree
         public bool Visible { get; set; } = true;
         public bool Realistic { get; set; } = true;
         public int Sound { get; set; }              // 0 off, 1 carols, 2 sleigh bells
-        public int Volume { get; set; } = 1;        // 0 low, 1 medium, 2 high
+        public int Volume { get; set; } = 1;        // 0 low, 1 medium, 2 high, 3 very low, 4 very high
 
         /// <summary>%APPDATA%\DesktopChristmasTree, ~/Library/Application Support/DesktopChristmasTree, or ~/.config/DesktopChristmasTree.</summary>
         public static string Folder

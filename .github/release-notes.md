@@ -29,7 +29,7 @@ Nothing else to install, and no .NET needed.
 - Lights: Multicolor, Rainbow, Warm white, White, each with a Steady (no flashing), Gentle glow or Twinkle effect
 - Spin: Off, Slow, Normal, Fast
 - Falling snow, presents, glowing star
-- Optional sound (off by default): music-box Christmas carols or sleigh bells, with a volume setting
+- Optional sound (off by default): music-box Christmas carols or sleigh bells, with five volume levels from Very low to Very high
 - Sizes based on your screen's height (Huge fills it); drag anywhere or move to any corner
 - Stays on the desktop behind your windows. *Always on top* is optional
 - Start with Windows / at login; remembers your settings

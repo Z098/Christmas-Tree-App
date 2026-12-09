@@ -14,8 +14,11 @@ namespace ChristmasTree
     sealed class SoundPlayer : IDisposable
     {
         public static readonly string[] ModeNames = { "Off", "Christmas carols", "Sleigh bells" };
-        public static readonly string[] VolumeNames = { "Low", "Medium", "High" };
-        static readonly double[] Volumes = { 0.25, 0.5, 0.9 };
+        // Volume ids as stored in settings (0-2 from earlier versions; the quietest and loudest were added later),
+        // the order they appear in the menu, and their loudness. Each step is roughly 8-9 dB.
+        public static readonly string[] VolumeNames = { "Low", "Medium", "High", "Very low", "Very high" };
+        public static readonly int[] VolumeMenuOrder = { 3, 0, 1, 2, 4 };
+        static readonly double[] Volumes = { 0.06, 0.16, 0.4, 0.022, 0.9 };
 
         readonly object gate = new object();
         readonly object cacheGate = new object();   // generating can take a second; don't block Stop() on it
@@ -48,13 +51,13 @@ namespace ChristmasTree
                         samples = cache[mode];
                     }
                     if (token.IsCancellationRequested) return;
-                    byte[] wav = Synth.ToWav(samples, Volumes[Math.Max(0, Math.Min(2, volume))], mode == 2 ? Synth.BellRate : Synth.Rate, mode == 2 ? 2 : 1);
+                    byte[] wav = Synth.ToWav(samples, Volumes[Math.Max(0, Math.Min(Volumes.Length - 1, volume))], mode == 2 ? Synth.BellRate : Synth.Rate, mode == 2 ? 2 : 1);
                     if (OperatingSystem.IsWindows()) PlayWindows(wav, gen);
                     else PlayWithProcess(wav, mode, token);
                 }
                 catch (Exception ex) { Log.W("Sound failed: " + ex.Message); }
             });
-            Log.W("Sound -> " + ModeNames[mode] + ", volume " + VolumeNames[Math.Max(0, Math.Min(2, volume))]);
+            Log.W("Sound -> " + ModeNames[mode] + ", volume " + VolumeNames[Math.Max(0, Math.Min(VolumeNames.Length - 1, volume))]);
         }
 
         public void Stop()
