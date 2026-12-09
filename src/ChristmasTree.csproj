@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>ChristmasTree</AssemblyName>
     <RootNamespace>ChristmasTree</RootNamespace>
     <Nullable>disable</Nullable>
@@ -14,12 +14,12 @@
     <AssemblyTitle>Desktop Christmas Tree</AssemblyTitle>
     <Description>A spinning 3D Christmas tree for your desktop</Description>
     <Version>2.0.0</Version>
-    <DebugType>none</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="11.2.3" />
-    <PackageReference Include="Avalonia.Desktop" Version="11.2.3" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.3" />
+    <PackageReference Include="Avalonia" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets/tree.png" LogicalName="tree.png" />

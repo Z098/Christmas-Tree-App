@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "Christmas Tree": {
+      "commandName": "Project"
+    },
+    "Render preview frames": {
+      "commandName": "Project",
+      "commandLineArgs": "--render-test preview.png real 520 30",
+      "workingDirectory": "$(ProjectDir)"
+    }
+  }
+}

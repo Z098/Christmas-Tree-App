@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".gitignore" />
+    <File Path="LICENSE" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/Build and release/">
+    <File Path=".github/release-notes.md" />
+    <File Path=".github/workflows/build.yml" />
+    <File Path=".github/workflows/release.yml" />
+    <File Path="packaging/linux/christmas-tree.desktop" />
+    <File Path="packaging/macos/Info.plist" />
+    <File Path="packaging/windows/ChristmasTree.iss" />
+    <File Path="scripts/package.sh" />
+  </Folder>
+  <Project Path="src/ChristmasTree.csproj" />
+</Solution>
