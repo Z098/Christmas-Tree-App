@@ -60,6 +60,10 @@ jobs:
         shell: pwsh
         run: |
           $exe = "out/win-x64/ChristmasTree/ChristmasTree.exe"
+          # start "always on top" so the screenshot shows the tree above the runner's console window
+          $cfg = Join-Path $env:APPDATA "DesktopChristmasTree"
+          New-Item -ItemType Directory -Force $cfg | Out-Null
+          '{ "Topmost": true, "Snow": true }' | Set-Content (Join-Path $cfg "settings.json")
           $p = Start-Process $exe -PassThru
           Start-Sleep 12
           try {
