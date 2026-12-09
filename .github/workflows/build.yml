@@ -53,6 +53,54 @@ jobs:
             echo "=====PNG-END $f"
           done
 
+      # Launch the real app for a few seconds, then print its log and a screenshot of the desktop.
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $exe = "out/win-x64/ChristmasTree/ChristmasTree.exe"
+          $p = Start-Process $exe -PassThru
+          Start-Sleep 12
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size, [System.Drawing.CopyPixelOperation]::SourceCopy -bor [System.Drawing.CopyPixelOperation]::CaptureBlt)
+          $small = New-Object System.Drawing.Bitmap $bmp, ([int]($b.Width / 2)), ([int]($b.Height / 2))
+          $small.Save("$PWD/shot.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          "=====LOG-BEGIN"; Get-Content out/win-x64/ChristmasTree/ChristmasTree.log -ErrorAction SilentlyContinue; "=====LOG-END"
+          "=====PNG-BEGIN shot-windows.png"; [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/shot.png")); "=====PNG-END"
+
+      - name: Smoke test (Linux)
+        if: matrix.rid == 'linux-x64'
+        continue-on-error: true
+        shell: bash
+        run: |
+          sudo apt-get install -y -qq xvfb imagemagick >/dev/null 2>&1 || true
+          xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
+            out/linux-x64/ChristmasTree/ChristmasTree & PID=$!
+            sleep 12
+            import -window root shot-full.png
+            kill $PID || true'
+          convert shot-full.png -resize 50% shot.png
+          echo "=====LOG-BEGIN"; cat ~/.config/DesktopChristmasTree/ChristmasTree.log || true; echo "=====LOG-END"
+          echo "=====PNG-BEGIN shot-linux.png"; base64 -w 0 shot.png; echo; echo "=====PNG-END"
+
+      - name: Smoke test (macOS)
+        if: matrix.rid == 'osx-arm64'
+        continue-on-error: true
+        shell: bash
+        run: |
+          "out/osx-arm64/Christmas Tree.app/Contents/MacOS/ChristmasTree" & PID=$!
+          sleep 12
+          screencapture -x shot-full.png || true
+          kill $PID || true
+          sips -Z 900 shot-full.png --out shot.png >/dev/null || true
+          echo "=====LOG-BEGIN"; cat ~/Library/Application\ Support/DesktopChristmasTree/ChristmasTree.log || true; echo "=====LOG-END"
+          echo "=====PNG-BEGIN shot-macos.png"; base64 -i shot.png | tr -d '\n'; echo; echo "=====PNG-END"
+
       - name: Keep the zip
         uses: actions/upload-artifact@v4
         with:
