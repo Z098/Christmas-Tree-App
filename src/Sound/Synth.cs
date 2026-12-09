@@ -126,6 +126,11 @@ namespace ChristmasTree
             public double Cutoff;                 // gentle treble roll-off, Hz
             public double Share;                  // share of the bells that sound in each jingle
             public double Attack;                 // seconds; a little softness at the start of each clink
+            public int BodyCount;                 // a few larger bells for a fuller, warmer ring underneath
+            public double BodyF0Lo, BodyF0Hi, BodyDecayLo, BodyDecayHi, BodyLevel;
+            public double Shimmer;                // soft jingling between shakes (0 = none)
+            public double Knock;                  // the soft knock of the handle/strap on each down-stroke
+            public double Room;                   // how much room echo
         }
 
         [ThreadStatic] static double currentAttack;
@@ -136,7 +141,9 @@ namespace ChristmasTree
             // Sleigh bells as played in Christmas music: many tiny, bright bells. Each shake's clinks are
             // spread out a little, so every jingle rings out as a short "ch-ch-ching".
             new BellTone { Name = "Jingle stick", Count = 30, F0Lo = 4500, F0Hi = 8000, DecayLo = 0.035, DecayHi = 0.08,
-                           HitsMin = 4, HitsMax = 8, GapLo = 0.018, GapHi = 0.04, Spread = 0.09, Rattle = 0.28, Cutoff = 14000, Share = 0.55, Attack = 0.0006 },
+                           HitsMin = 4, HitsMax = 8, GapLo = 0.018, GapHi = 0.04, Spread = 0.09, Rattle = 0.28, Cutoff = 14000, Share = 0.55, Attack = 0.0006,
+                           BodyCount = 6, BodyF0Lo = 1800, BodyF0Hi = 3200, BodyDecayLo = 0.14, BodyDecayHi = 0.28, BodyLevel = 0.55,
+                           Shimmer = 0.09, Knock = 0.18, Room = 0.12 },
         };
 
         /// <summary>One small bell on the strap: a few inharmonic ringing modes.</summary>
@@ -159,7 +166,22 @@ namespace ChristmasTree
                 }
                 bells[i] = b;
             }
-            return bells;
+            if (tone.BodyCount <= 0) return bells;
+            var all = new Bell[count + tone.BodyCount];
+            Array.Copy(bells, all, count);
+            for (int i = 0; i < tone.BodyCount; i++)
+            {
+                double f0 = tone.BodyF0Lo + rnd.NextDouble() * (tone.BodyF0Hi - tone.BodyF0Lo);
+                var b = new Bell { Freq = new double[ratios.Length], Decay = new double[ratios.Length], Amp = new double[ratios.Length] };
+                for (int k = 0; k < ratios.Length; k++)
+                {
+                    b.Freq[k] = Math.Min(19000, f0 * (ratios[k] + (rnd.NextDouble() - 0.5) * 0.06));
+                    b.Decay[k] = (tone.BodyDecayLo + rnd.NextDouble() * (tone.BodyDecayHi - tone.BodyDecayLo)) / (1 + k * 0.8);
+                    b.Amp[k] = tone.BodyLevel / (1 + k * 1.1);
+                }
+                all[count + i] = b;
+            }
+            return all;
         }
 
         /// <summary>
@@ -241,6 +263,19 @@ namespace ChristmasTree
         /// between them. Small human variations in timing and strength keep it from sounding mechanical.
         /// Returns interleaved stereo samples at BellRate.
         /// </summary>
+        /// <summary>The soft, low knock of the handle and strap as the bells are shaken down.</summary>
+        static void Knock(float[] lr, double atSeconds, double amp, Random rnd)
+        {
+            int start = (int)(atSeconds * BellRate), frames = lr.Length / 2;
+            double f = 170 + rnd.NextDouble() * 60, decay = 0.035;
+            for (int i = 0; i < (int)(BellRate * decay * 5) && start + i < frames; i++)
+            {
+                double t = i / (double)BellRate;
+                double v = amp * Math.Min(1, t / 0.002) * Math.Exp(-t / decay) * Math.Sin(2 * Math.PI * f * t);
+                if (start + i >= 0) { lr[2 * (start + i)] += (float)v; lr[2 * (start + i) + 1] += (float)v; }
+            }
+        }
+
         /// <summary>Seconds per shake, and how loud the lighter back-stroke is (0 = none).</summary>
         public static double BellBeat = 0.5, BellBackStroke = 1.0;   // about 120 shakes a minute
 
@@ -263,17 +298,23 @@ namespace ChristmasTree
                 {
                     double b = beat * drift;
                     double accent = (i % 4 == 0 ? 1.0 : 0.85) * (0.9 + 0.2 * rnd.NextDouble());
-                    // down-stroke: the full jingle
-                    Shake(lr, at + gauss() * 0.006, bells, 0.6 * accent, rnd, 0.9, 0.12, 0, 1, 1);
+                    // down-stroke: the full jingle, with the soft knock of the handle
+                    double down = at + gauss() * 0.006;
+                    Shake(lr, down, bells, 0.6 * accent, rnd, 0.9, 0.12, 0, 1, 1);
+                    if (tone.Knock > 0) Knock(lr, down, tone.Knock * accent, rnd);
                     // up-stroke: lighter, a little before the half beat
                     if (BellBackStroke > 0)
                         Shake(lr, at + b * (0.48 + gauss() * 0.01), bells, 0.32 * BellBackStroke * (0.85 + 0.3 * rnd.NextDouble()), rnd, 0.55, 0.08, 0, 0.95, 1);
+                    // between shakes the bells keep jingling softly as the strap settles
+                    if (tone.Shimmer > 0)
+                        for (double t = 0.12; t < b; t += 0.05 + rnd.NextDouble() * 0.09)
+                            Shake(lr, at + t, bells, tone.Shimmer * (1 - t / b * 0.6), rnd, 0.12, 0, (rnd.NextDouble() - 0.5) * 0.6, 0.85, 1);
                     at += b;
                     drift = Math.Max(0.98, Math.Min(1.02, drift + gauss() * 0.003));   // the tempo wavers very slightly
                 }
                 at += rest * beat;
             }
-            ReverbStereo(lr, BellRate);
+            ReverbStereo(lr, BellRate, tone.Room > 0 ? tone.Room : 0.07);
             SoftenHighs(lr, BellRate, tone.Cutoff);
             return lr;
         }
@@ -295,7 +336,7 @@ namespace ChristmasTree
         }
 
         /// <summary>Light reverb for interleaved stereo, with slightly different delays per side for width.</summary>
-        static void ReverbStereo(float[] lr, int rate)
+        static void ReverbStereo(float[] lr, int rate, double room = 0.07)
         {
             int frames = lr.Length / 2;
             for (int ch = 0; ch < 2; ch++)
@@ -312,7 +353,7 @@ namespace ChristmasTree
                     for (int i = 0; i < frames; i++) line[i] = x[i] + (i >= d ? line[i - d] * 0.45f : 0);
                     for (int i = 0; i < frames; i++) wet[i] += line[i];
                 }
-                for (int i = 0; i < frames; i++) lr[2 * i + ch] = x[i] * 0.8f + wet[i] * 0.07f;
+                for (int i = 0; i < frames; i++) lr[2 * i + ch] = x[i] * 0.8f + wet[i] * (float)room;
             }
         }
 
