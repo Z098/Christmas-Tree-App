@@ -11,7 +11,7 @@ namespace ChristmasTree
 {
     static class Program
     {
-        public const string Version = "2.0.0";
+        public static readonly string Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "?";
 
         [STAThread]
         public static int Main(string[] args)
