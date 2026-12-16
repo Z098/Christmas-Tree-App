@@ -1,6 +1,7 @@
 name: Build release
 
-# Builds the app for Windows, macOS and Linux and publishes the installers and zips as a GitHub release.
+# Tests, builds and publishes the app for Windows, macOS and Linux (installers and zips) as a GitHub release.
+# The release is only published if every test passes (see test.yml).
 #  - Actions tab -> "Build release" -> "Run workflow", enter a tag such as v2.0.0
 #  - or push a tag:  git tag v2.1.0 && git push origin v2.1.0
 on:
@@ -20,7 +21,12 @@ env:
   TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
 
 jobs:
+  # Run the full automated test suite first; nothing is published unless it passes.
+  test:
+    uses: ./.github/workflows/test.yml
+
   build:
+    needs: test
     strategy:
       fail-fast: true
       matrix:

@@ -1,12 +1,11 @@
-name: Build
+name: Test
 
-# Compiles and packages every platform on pushes to work branches and on pull requests,
-# and renders preview frames on Linux.
+# The automated tests. They run only as part of a release (called from release.yml), never on
+# pushes or pull requests. Every platform is built and packaged; the app is launched on Windows,
+# macOS and Linux (log + screenshot); each installer is installed and uninstalled; the Visual
+# Studio solution is built; and the release is blocked if any known-vulnerable package is used.
 on:
-  push:
-    branches-ignore: [main]
-  pull_request:
-  workflow_dispatch:
+  workflow_call:
 
 jobs:
   build:
@@ -26,7 +25,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          REF: ${{ github.head_ref || github.ref_name }}
+          REF: ${{ github.ref_name }}
         run: |
           gh repo clone "$GITHUB_REPOSITORY" . -- --depth 1 --branch "$REF"
           git log -1 --oneline

@@ -6,7 +6,7 @@
   </Folder>
   <Folder Name="/Build and release/">
     <File Path=".github/release-notes.md" />
-    <File Path=".github/workflows/build.yml" />
+    <File Path=".github/workflows/test.yml" />
     <File Path=".github/workflows/release.yml" />
     <File Path="packaging/linux/christmas-tree.desktop" />
     <File Path="packaging/macos/Info.plist" />
