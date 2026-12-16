@@ -73,9 +73,11 @@ scripts/package.sh win-x64                    # or linux-x64, linux-arm64, osx-a
 
 `scripts/package.sh` writes the portable zip and the installer to `dist/`: a Setup.exe made with [Inno Setup](https://jrsoftware.org/isinfo.php) (`packaging/windows/ChristmasTree.iss`), a .dmg, or a .deb. On Windows, run it from Git Bash.
 
-**Continuous integration:** `.github/workflows/build.yml` builds every platform on each push and pull request. It launches the app on Windows, macOS and Linux runners, prints the app's log and a screenshot, and installs and uninstalls each installer.
+**Testing during development** happens locally, not on GitHub: run the app from Visual Studio (F5) and check `ChristmasTree.log`, which is written next to the built exe in `src/bin/…`. To test the Linux build, publish it with `dotnet publish src -c Release -r linux-x64` and run it under WSL.
 
-**Releases:** on the Actions tab, open *Build release* → *Run workflow* and enter a tag such as `v2.1.0`. Pushing a `v*` tag does the same. The workflow builds the installers and zips for every platform and publishes them as one release, using the notes in `.github/release-notes.md`.
+**Automated tests run only for releases:** `.github/workflows/test.yml` runs as the first step of every release. It builds every platform, launches the app on Windows, macOS and Linux runners (printing the app's log and a screenshot), installs and uninstalls each installer, builds the Visual Studio solution, and blocks the release if any known-vulnerable package is used. Nothing is published unless all of it passes.
+
+**Releases:** on the Actions tab, open *Build release* → *Run workflow* and enter a tag such as `v2.3.0`. Pushing a `v*` tag does the same. The workflow runs the tests, then builds the installers and zips for every platform and publishes them as one release, using the notes in `.github/release-notes.md`.
 
 ## How it works
 
